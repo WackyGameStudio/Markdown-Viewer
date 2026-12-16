@@ -1,0 +1,375 @@
+{
+  "date": "2026-09-07",
+  "method": "Actual PC renderer SSR, actual TOC function, actual path helpers",
+  "results": [
+    {
+      "name": "basic",
+      "markdown": "# Heading\n\n**bold**, *italic*, `code`, ~~deleted~~\n\n> quote\n\n- parent\n  - child\n\n3. third\n4. fourth\n\n---",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h1>Heading</h1>\n<p><strong>bold</strong>, <em>italic</em>, <code>code</code>, <del>deleted</del></p>\n<blockquote>\n<p>quote</p>\n</blockquote>\n<ul>\n<li>parent\n<ul>\n<li>child</li>\n</ul>\n</li>\n</ul>\n<ol start=\"3\">\n<li>third</li>\n<li>fourth</li>\n</ol>\n<hr/></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Heading",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "name": "gfm_table",
+      "markdown": "| Left | Center | Right |\n| :--- | :---: | ---: |\n| a | b | c |",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><table><thead><tr><th style=\"text-align:left\">Left</th><th style=\"text-align:center\">Center</th><th style=\"text-align:right\">Right</th></tr></thead><tbody><tr><td style=\"text-align:left\">a</td><td style=\"text-align:center\">b</td><td style=\"text-align:right\">c</td></tr></tbody></table></div></div>",
+      "toc": []
+    },
+    {
+      "name": "gfm_tasks",
+      "markdown": "- [x] Done\n- [ ] Pending",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><ul class=\"contains-task-list\">\n<li class=\"task-list-item\"><input type=\"checkbox\" disabled=\"\" checked=\"\"/> Done</li>\n<li class=\"task-list-item\"><input type=\"checkbox\" disabled=\"\"/> Pending</li>\n</ul></div></div>",
+      "toc": []
+    },
+    {
+      "name": "autolinks",
+      "markdown": "https://example.com and user@example.com",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">https://example.com</a> and <a href=\"mailto:user@example.com\" target=\"_blank\" rel=\"noopener noreferrer\">user@example.com</a></p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "reference_links",
+      "markdown": "[Reference][ref]\n\n[ref]: ./other.md \"Title\"",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><a href=\"./other.md\" title=\"Title\">Reference</a></p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "footnotes",
+      "markdown": "Text[^one]. Again[^one].\n\n[^one]: Footnote body.",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>Text<sup><a href=\"#user-content-fn-one\" id=\"user-content-fnref-one\" data-footnote-ref=\"true\" aria-describedby=\"footnote-label\">1</a></sup>. Again<sup><a href=\"#user-content-fn-one\" id=\"user-content-fnref-one-2\" data-footnote-ref=\"true\" aria-describedby=\"footnote-label\">1</a></sup>.</p>\n<section data-footnotes=\"true\" class=\"footnotes\"><h2 class=\"sr-only\" id=\"footnote-label\">Footnotes</h2>\n<ol>\n<li id=\"user-content-fn-one\">\n<p>Footnote body. <a href=\"#user-content-fnref-one\" data-footnote-backref=\"\" aria-label=\"Back to reference 1\" class=\"data-footnote-backref\">↩</a> <a href=\"#user-content-fnref-one-2\" data-footnote-backref=\"\" aria-label=\"Back to reference 1-2\" class=\"data-footnote-backref\">↩<sup>2</sup></a></p>\n</li>\n</ol>\n</section></div></div>",
+      "toc": []
+    },
+    {
+      "name": "hard_break_spaces",
+      "markdown": "First  \nSecond",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>First<br/>\nSecond</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "hard_break_backslash",
+      "markdown": "First\\\nSecond",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>First<br/>\nSecond</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "soft_break",
+      "markdown": "First\nSecond",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>First\nSecond</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "entities_escapes",
+      "markdown": "&amp; &copy; \\*literal\\*",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>&amp; © *literal*</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "highlight_javascript",
+      "markdown": "```javascript\nconst answer = 42;\n```",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><pre><code class=\"hljs language-javascript\"><span class=\"hljs-keyword\">const</span> answer = <span class=\"hljs-number\">42</span>;\n</code></pre></div></div>",
+      "toc": []
+    },
+    {
+      "name": "unknown_code_language",
+      "markdown": "```not-a-known-language\nhello world\n```",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><pre><code class=\"hljs language-not-a-known-language\">hello world\n</code></pre></div></div>",
+      "toc": []
+    },
+    {
+      "name": "explicit_anchor",
+      "markdown": "[Jump](#s02)\n\n<a id=\"s02\"></a>\n\n## Target",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><a href=\"#s02\">Jump</a></p>\n<p>&lt;a id=&quot;s02&quot;&gt;&lt;/a&gt;</p>\n<h2>Target</h2></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Target",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "heading_anchor",
+      "markdown": "[Jump](#installation)\n\n## Installation",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><a href=\"#installation\">Jump</a></p>\n<h2>Installation</h2></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Installation",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "cross_document_anchor",
+      "markdown": "[Other section](./other.md#s02)",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><a href=\"./other.md#s02\">Other section</a></p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "html_break",
+      "markdown": "First<br>Second",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>First&lt;br&gt;Second</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "html_details",
+      "markdown": "<details>\n<summary>More</summary>\n\nHidden **body**\n\n</details>",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\">&lt;details&gt;\n&lt;summary&gt;More&lt;/summary&gt;\n<p>Hidden <strong>body</strong></p>\n&lt;/details&gt;</div></div>",
+      "toc": []
+    },
+    {
+      "name": "html_comment",
+      "markdown": "Visible\n\n<!-- hidden editorial note -->",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>Visible</p>\n&lt;!-- hidden editorial note --&gt;</div></div>",
+      "toc": []
+    },
+    {
+      "name": "html_image",
+      "markdown": "<img src=\"./image.png\" width=\"100\" alt=\"Sized image\">",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\">&lt;img src=&quot;./image.png&quot; width=&quot;100&quot; alt=&quot;Sized image&quot;&gt;</div></div>",
+      "toc": []
+    },
+    {
+      "name": "html_table",
+      "markdown": "<table><tr><td colspan=\"2\">Merged</td></tr></table>",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\">&lt;table&gt;&lt;tr&gt;&lt;td colspan=&quot;2&quot;&gt;Merged&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</div></div>",
+      "toc": []
+    },
+    {
+      "name": "html_inline",
+      "markdown": "H<sub>2</sub>O x<sup>2</sup> <kbd>Ctrl</kbd> <mark>important</mark>",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>H&lt;sub&gt;2&lt;/sub&gt;O x&lt;sup&gt;2&lt;/sup&gt; &lt;kbd&gt;Ctrl&lt;/kbd&gt; &lt;mark&gt;important&lt;/mark&gt;</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "math_inline",
+      "markdown": "Energy $E = mc^2$ and $\\frac{1}{2}$",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>Energy $E = mc^2$ and $\\frac{1}{2}$</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "math_block",
+      "markdown": "$$\n\\frac{a}{b}\n$$",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>$$\n\\frac{a}{b}\n$$</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "github_alert",
+      "markdown": "> [!WARNING]\n> Important warning.",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><blockquote>\n<p>[!WARNING]\nImportant warning.</p>\n</blockquote></div></div>",
+      "toc": []
+    },
+    {
+      "name": "frontmatter",
+      "markdown": "---\ntitle: Example\ntags: [guide]\n---\n\n# Body",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><hr/>\n<h2>title: Example\ntags: [guide]</h2>\n<h1>Body</h1></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Body",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "name": "wiki_link_embed",
+      "markdown": "[[Other Note]] and ![[diagram.png]]",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>[[Other Note]] and ![[diagram.png]]</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "extended_markup",
+      "markdown": "==highlight== H~2~O x^2^ :smile:",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>==highlight== H<del>2</del>O x^2^ :smile:</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "definition_list",
+      "markdown": "Term\n: Definition",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>Term\n: Definition</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "toc_directive",
+      "markdown": "[TOC]\n\n[[toc]]",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p>[TOC]</p>\n<p>[[toc]]</p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "heading_attribute",
+      "markdown": "## Heading {#custom}",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h2>Heading {#custom}</h2></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Heading {#custom}",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "toc_setext",
+      "markdown": "Setext heading\n==============",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h1>Setext heading</h1></div></div>",
+      "toc": []
+    },
+    {
+      "name": "toc_indented",
+      "markdown": "  ## Indented heading",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h2>Indented heading</h2></div></div>",
+      "toc": []
+    },
+    {
+      "name": "toc_in_code",
+      "markdown": "```markdown\n# Fake heading\n```\n\n## Real heading",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><pre><code class=\"hljs language-markdown\"><span class=\"hljs-section\"># Fake heading</span>\n</code></pre>\n<h2>Real heading</h2></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Fake heading",
+          "level": 1
+        },
+        {
+          "id": "heading-1",
+          "text": "Real heading",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "toc_formatted",
+      "markdown": "## **Bold** and `code`\n\n## [Link](./other.md)\n\n## A &amp; B",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h2><strong>Bold</strong> and <code>code</code></h2>\n<h2><a href=\"./other.md\">Link</a></h2>\n<h2>A &amp; B</h2></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "**Bold** and `code`",
+          "level": 2
+        },
+        {
+          "id": "heading-1",
+          "text": "[Link](./other.md)",
+          "level": 2
+        },
+        {
+          "id": "heading-2",
+          "text": "A &amp; B",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "toc_closing_hash",
+      "markdown": "## Heading ##",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h2>Heading</h2></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Heading ##",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "toc_duplicate",
+      "markdown": "## Duplicate\n\nFirst\n\n## Duplicate\n\nSecond",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><h2>Duplicate</h2>\n<p>First</p>\n<h2>Duplicate</h2>\n<p>Second</p></div></div>",
+      "toc": [
+        {
+          "id": "heading-0",
+          "text": "Duplicate",
+          "level": 2
+        },
+        {
+          "id": "heading-1",
+          "text": "Duplicate",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "name": "toc_quoted_heading",
+      "markdown": "> ## Quoted heading",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><blockquote>\n<h2>Quoted heading</h2>\n</blockquote></div></div>",
+      "toc": []
+    },
+    {
+      "name": "image_query",
+      "markdown": "![Image](./image.png?raw=1)",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><span class=\"markdown-image-state\">Loading image...</span></p></div></div>",
+      "toc": []
+    },
+    {
+      "name": "encoded_markdown_extension",
+      "markdown": "[Encoded](./note%2Emd)",
+      "html": "<div class=\"markdown-container\"><div class=\"markdown-body\"><p><a href=\"./note%2Emd\">Encoded</a></p></div></div>",
+      "toc": []
+    }
+  ],
+  "navigation": [
+    {
+      "reference": "./other.md#s02",
+      "kind": "markdown",
+      "external": false,
+      "documentPath": "D:\\audit\\other.md",
+      "imagePath": "D:\\audit\\other.md#s02"
+    },
+    {
+      "reference": "./image.png?raw=1",
+      "kind": "image",
+      "external": false,
+      "documentPath": "D:\\audit\\image.png",
+      "imagePath": "D:\\audit\\image.png?raw=1"
+    },
+    {
+      "reference": "./image.svg#icon",
+      "kind": "image",
+      "external": false,
+      "documentPath": "D:\\audit\\image.svg",
+      "imagePath": "D:\\audit\\image.svg#icon"
+    },
+    {
+      "reference": "./note%2Emd",
+      "kind": null,
+      "external": false,
+      "documentPath": "D:\\audit\\note.md",
+      "imagePath": "D:\\audit\\note.md"
+    },
+    {
+      "reference": "note.markdown",
+      "kind": null,
+      "external": false,
+      "documentPath": "D:\\audit\\note.markdown",
+      "imagePath": "D:\\audit\\note.markdown"
+    },
+    {
+      "reference": "./100%25/note.md",
+      "kind": "markdown",
+      "external": false,
+      "documentPath": "D:\\audit\\100%\\note.md",
+      "imagePath": "D:\\audit\\100%\\note.md"
+    },
+    {
+      "reference": "./child.md",
+      "kind": "markdown",
+      "external": false,
+      "documentPath": "D:\\audit\\child.md",
+      "imagePath": "D:\\audit\\child.md"
+    }
+  ],
+  "percentPaths": [
+    {
+      "activeFile": "D:\\audit\\100%\\index.md",
+      "error": "Error: Invalid active markdown file path"
+    },
+    {
+      "activeFile": "D:\\audit\\literal%20folder\\index.md",
+      "path": "D:\\audit\\literal folder\\child.md"
+    }
+  ]
+}

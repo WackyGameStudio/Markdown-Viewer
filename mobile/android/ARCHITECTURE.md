@@ -1,6 +1,6 @@
 # Android 아키텍처 결정 기록
 
-기준일: 2026-08-23
+기준일: 2026-08-25
 
 ## 결론
 
@@ -42,7 +42,7 @@ Compose UI
         │ 제한된 메시지/데이터 경계
         ▼
 로컬 WebView 렌더러
-├─ Markdown + GFM + Mermaid + 코드 강조
+├─ Markdown + GFM + HTML 허용 목록 + 수식 + Mermaid + 코드 강조
 ├─ 이미지 확대·회전과 PDF.js 페이지·텍스트·링크 레이어
 ├─ 오픈소스 렌더러 기반 DOCX·PPTX 보기
 └─ 다중 포인터·가장자리 입력을 현재 바인딩된 네이티브 동작으로 전달
@@ -50,11 +50,36 @@ Compose UI
 
 WebView는 인터넷 서버가 아니라 `https://appassets.androidplatform.net`의 APK 자산만 로드한다. 선택한 SAF 트리의 문서만 네이티브 브리지를 통해 읽고, 직접 `file://`·`content://` 접근과 혼합 콘텐츠는 차단한다.
 
-WebView 브리지는 임의 명령을 받지 않고 열거형으로 검증된 제스처 입력과 문서 상태만 Compose 계층에 전달한다. Compose가 DataStore에 저장된 충돌 없는 바인딩을 조회해 집중 모드, 탐색기, 상세 정보, 도구, 외부 앱 열기 중 하나를 실행한다. 영상은 WebView로 복사하지 않는다. SAF 문서는 `content://` URI를 Media3 `ExoPlayer`에 직접 넘기고, SMB 문서는 SMBJ의 임의 위치 읽기를 Media3 `DataSource`로 연결해 대용량 파일을 스트리밍한다.
+WebView 브리지는 문서 경로·크기·URL 종류를 검증하고 문서 상태, 렌더링한 목차 ID, 읽기 설정, 북마크, 클립보드·인쇄·HTML 저장 요청을 전달한다. 제스처 입력은 열거형으로 검증하며 Compose가 DataStore의 바인딩을 조회해 집중 모드, 탐색기, 상세 정보, 도구, 외부 앱 열기 중 하나를 실행한다. 영상은 WebView로 복사하지 않는다. SAF 문서는 `content://` URI를 Media3 `ExoPlayer`에 직접 넘기고, SMB 문서는 SMBJ의 임의 위치 읽기를 Media3 `DataSource`로 연결해 대용량 파일을 스트리밍한다.
 
-SMB 연결은 SMBJ 기반의 읽기 전용 저장소 어댑터다. 문서 URI에는 자격 증명을 포함하지 않고 무작위 연결 ID만 넣으며, 암호는 Android Keystore AES-GCM으로 암호화한다. 연결 서명은 기본으로 요구하고 SMB 3 암호화는 서버별 선택 사항이다. 외부 앱 전달은 SMB 파일을 앱 캐시에 한시적으로 복사한 뒤 비공개 `FileProvider` URI에 일회성 읽기 권한을 부여한다.
+Markdown 목차는 정규식으로 재추출하지 않고 최종 HTML의 ID·제목·깊이를 전달받는다. 문서 경로와 fragment를 분리한 탐색 기록, 비동기 이미지·도식의 크기를 추적하는 위치 복원, 영구 읽기 설정·세션·북마크가 웹과 네이티브를 연결한다. 원문 HTML은 파싱 후 허용 목록을 거치고, 본문 ID와 내부 링크에 같은 접두사 규칙을 적용한다. Windows 절대경로를 모바일 권한 경계에 추가하지 않는다.
+
+SMB 연결은 SMBJ 기반의 읽기 전용 저장소 어댑터다. 저장 계층은 서버 주소·계정·암호를 가진 `SmbServerProfile`과 공유·하위 경로를 가진 `SmbFolderLocation`을 1:N으로 분리한다. 문서 URI의 authority에는 폴더 위치 ID만 넣고 위치에서 서버 프로필을 역참조하므로 자격 증명이 노출되지 않는다. 이전의 단일 연결 레코드는 스키마 v2로 원자적으로 변환하고, 최근 폴더와 즐겨찾기를 보존하기 위해 기존 연결 ID를 새 위치 ID로 유지한다.
+
+암호는 Android Keystore AES-GCM으로 암호화한다. 복호화 실패를 빈 비밀번호나 게스트 로그인으로 취급하지 않고 `다시 로그인 필요` 상태로 구분한다. 연결 서명은 기본으로 요구하고 SMB 3 암호화는 서버별 선택 사항이다. Rapid7 SMBJ-RPC의 SRVSVC `NetrShareEnum`으로 파일 공유를 검색하되 RPC가 거부되면 사용자가 공유 이름을 직접 입력할 수 있다. 폴더 선택기는 선택한 현재 디렉터리만 지연 조회하고, 문서 트리를 연 뒤에는 기존 읽기 전용 렌더링 경계를 그대로 사용한다. 외부 앱 전달은 SMB 파일을 앱 캐시에 한시적으로 복사한 뒤 비공개 `FileProvider` URI에 일회성 읽기 권한을 부여한다.
+
+SMB 서버 허브는 폭 720dp 이상에서 서버/폴더 2열 list-detail, 그보다 좁은 창에서 서버 가로 목록/폴더 세로 목록으로 전환한다. Android 17(API 37)에서는 `ACCESS_LOCAL_NETWORK` 런타임 권한을 SMB 진입 시 요청하며, 서버 상태를 백그라운드에서 주기적으로 조회하지 않는다.
 
 DOCX·PPTX는 네이티브 계층에서 ZIP 구조와 크기 제한을 먼저 검증한 뒤 각각 Apache-2.0 라이선스의 `docx-preview`, `@aiden0z/pptx-renderer`로 렌더링한다. 구형 DOC·PPT는 외부 앱으로만 연다. HTML은 이 브리지 WebView와 분리하고 JavaScript를 완전히 끈 채 CSP와 SAF 리소스 경계를 적용한다.
+
+## 오프라인 보관과 전송
+
+`OfflineStore`는 Android/SMB에 의존하지 않는 동기화 엔진이다. `OfflineRemoteSession`의 목록·stat·읽기 스트림을 받아 `filesDir/offline-content/<collection-id>/`에 불변 콘텐츠 객체를 저장한다. 상대 경로, 종류, 크기, 서버 수정 시간, 객체 이름은 별도 `offline-index/<collection-id>/`의 버전 있는 바이너리 목록으로 유지한다. 파일 시스템의 원자적 move와 fsync를 사용하고, `snapshot`은 완료 보관본, `pending`은 재시도 체크포인트다. 불완전한 `.part`는 문서 트리에 노출하지 않는다.
+
+SMB 세션은 한 폴더 전송 동안 재사용하고 원격 파일을 쓰기/삭제 모드로 열지 않는다. 선택한 루트 내부의 지원 파일과 리소스만 수집하며 대소문자 충돌, 파일/디렉터리 충돌, 경로 이탈과 reparse point를 거부한다. 변경 파일은 목록·전송 전·전송 후 크기와 수정 시간을 검사한다. 원격 삭제는 로컬로 전파하지 않으며, 메타데이터를 유지한 내용 변경은 사용자가 `전체 다시 받기`로 갱신한다.
+
+`OfflineRepository`는 완료 목록만으로 가상 폴더 트리를 재구성한다. leaf는 콘텐츠 디렉터리에만 한정된 비공개 `FileProvider`의 읽기 URI로 노출하고, 로컬 폴더 URI는 `offline-folder://<id>`를 사용한다. 기존 SAF 스트림·검증·WebView 리소스 경계와 Media3를 재사용한다. Markdown/HTML 상대 참조는 보관 목록의 원래 상대 경로로 해석하며 오프라인 열기는 SMB 계층을 호출하지 않는다.
+
+`OfflineTransfers`는 앱 프로세스 수명의 단일 전송 소유자다. `OfflineTransferService`가 사용자 요청에 한해 `dataSync` 포그라운드 전송, 진행 알림, 취소, 제한 시간 있는 partial wake lock을 제공한다. 서비스는 부팅/예약 시작이나 자동 재시작을 하지 않고, Android 15 이상의 `onTimeout`에서 즉시 종료하고 취소를 요청한다. 대규모·예약 전송을 추가할 때는 API 34+ UIDT JobScheduler 및 예약 작업 정책을 별도로 확장해야 한다.
+
+비밀번호는 전송 중 메모리에서만 참조한다. 디스크의 소스 정보에는 서버 프로필 ID, 공유·폴더 경로, 서버 계정/접속 옵션의 SHA-256 식별값만 저장하고 평문 암호는 저장하지 않는다. 서버 프로필을 다른 서버/계정으로 바꾸면 기존 보관본에 새 서버 데이터를 섞지 않고 재등록을 안내한다. 단일 파일 다운로드는 먼저 내부 임시 파일로 검증한 뒤 ACTION_CREATE_DOCUMENT의 새 URI로 내보내며 중단된 내보내기는 다음 프로세스 시작 시 정리한다.
+
+첫 버전 범위는 단일 파일 저장, 폴더 보관, 수동 증분/강제 동기화, 취소·파일 단위 재시도, 보관함과 삭제다. 양방향 동기화, 원격 삭제 미러링, 자동 동기화, 다운로드 도중의 바이트 단위 이어받기는 포함하지 않는다.
+
+- [Android 앱 전용 저장소](https://developer.android.com/training/data-storage/app-specific)
+- [Android 문서 저장 위치 선택](https://developer.android.com/training/data-storage/shared/documents-files)
+- [dataSync 포그라운드 서비스](https://developer.android.com/develop/background-work/services/fgs/service-types#data-sync)
+- [포그라운드 서비스 제한 시간](https://developer.android.com/develop/background-work/services/fgs/timeout)
 
 ## 적응형 UI 기준
 

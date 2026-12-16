@@ -1,0 +1,126 @@
+{
+  "date": "2026-09-07",
+  "environment": "Android 17 / API 37 emulator WebView",
+  "mermaid": "11.17.0",
+  "dompurify": "3.4.15",
+  "before": {
+    "customFill": "rgb(255, 255, 255)",
+    "customText": "",
+    "diagrams": 2,
+    "edges": "     ",
+    "labels": [],
+    "lineBreaks": 0,
+    "svgId": "mdv-mermaid-1",
+    "theme": "dark"
+  },
+  "after": [
+    {
+      "customFill": "rgb(255, 255, 255)",
+      "customText": "rgb(17, 17, 17)",
+      "diagrams": 2,
+      "edges": "  아니오 아니오 예 예   예 예 아니오 아니오",
+      "labels": [
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "문서 열기",
+          "visible": true
+        },
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "파일이 있나요?",
+          "visible": true
+        },
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "오류 안내",
+          "visible": true
+        },
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "Markdown 렌더링",
+          "visible": true
+        },
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "수정되었나요?",
+          "visible": true
+        },
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "새로고침",
+          "visible": true
+        },
+        {
+          "color": "rgb(204, 204, 204)",
+          "text": "현재 문서 유지",
+          "visible": true
+        },
+        {
+          "color": "rgb(17, 17, 17)",
+          "text": "흰색노드",
+          "visible": true
+        }
+      ],
+      "lineBreaks": 1,
+      "svgId": "mdv-mermaid-1",
+      "theme": "dark"
+    },
+    {
+      "customFill": "rgb(255, 255, 255)",
+      "customText": "rgb(17, 17, 17)",
+      "diagrams": 2,
+      "edges": "  아니오 아니오 예 예   예 예 아니오 아니오",
+      "labels": [
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "문서 열기",
+          "visible": true
+        },
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "파일이 있나요?",
+          "visible": true
+        },
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "오류 안내",
+          "visible": true
+        },
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "Markdown 렌더링",
+          "visible": true
+        },
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "수정되었나요?",
+          "visible": true
+        },
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "새로고침",
+          "visible": true
+        },
+        {
+          "color": "rgb(51, 51, 51)",
+          "text": "현재 문서 유지",
+          "visible": true
+        },
+        {
+          "color": "rgb(17, 17, 17)",
+          "text": "흰색노드",
+          "visible": true
+        }
+      ],
+      "lineBreaks": 1,
+      "svgId": "mdv-mermaid-3",
+      "theme": "light"
+    }
+  ],
+  "verification": {
+    "androidUnitTests": 53,
+    "webTests": 33,
+    "deviceResult": "passed",
+    "mermaidDeviceTests": 1
+  }
+}

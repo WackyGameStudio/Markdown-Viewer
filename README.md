@@ -1,66 +1,59 @@
 # Markdown Viewer
 
-Wails 기반 Windows용 로컬 Markdown 뷰어입니다. 폴더를 열고 `.md` 파일을 선택해 빠르게 문서를 탐색합니다.
+Windows와 Android에서 Markdown과 로컬 문서를 읽는 뷰어입니다. Windows 앱은 Wails로, Android 앱은 Kotlin과 Jetpack Compose로 구성되어 있습니다.
 
-## 주요 기능
+- Windows용 [v0.1.0 실행 파일](./release/MarkdownViewer-0.1.0-windows-amd64.exe)
+- Android [설치·빌드 안내](./mobile/android/README.md)
+- [변경 내역](./CHANGELOG.md)
 
-- 폴더 기반 Markdown 파일 탐색
-- 최근 폴더 저장
-- 폴더 북마크
-- Markdown 렌더링: GFM, table, code highlight
-- Mermaid diagram 렌더링
-- 문서 목차(TOC)
-- 문서별 scroll position 복원
-- mouse back/forward navigation
-- 로컬 `.md` 링크 이동
-- 로컬 이미지 표시
-  - relative path: `![img](./image.png)`
-  - absolute path: `![img](D:/docs/image.png)`
-  - file URL: `![img](file:///D:/docs/image.png)`
-- 이미지 클릭 lightbox
-- broken image placeholder
+## Windows
 
-## 다운로드
+아래 기능은 현재 소스 기준입니다. 다음 배포에 포함될 변경은 [미배포 변경 내역](./CHANGELOG.md#unreleased)에서 확인할 수 있습니다.
 
-0.1.0 Windows 빌드:
+| 종류 | 지원 확장자 | 보기 제한 |
+| --- | --- | --- |
+| Markdown | `.md`, `.markdown`, `.mdown` | 5 MiB |
+| 이미지 | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, `.bmp`, `.avif`, `.ico` | 20 MiB |
+| PDF | `.pdf` | 50 MiB |
 
-- `release/MarkdownViewer-0.1.0-windows-amd64.exe`
+- 파일이나 폴더 직접 열기, 끌어 놓기, 최근 폴더, 폴더·문서·절 북마크
+- GFM, KaTeX 수식, Mermaid, 코드 강조·복사, 각주, 허용 목록을 거친 인라인 HTML
+- 목차와 현재 절 표시, 문서·폴더 본문 검색, 방문 기록과 읽던 위치 복원
+- 읽기 테마·글자 크기·줄 간격과 UTF-8·UTF-16·CP949 인코딩 설정
+- Markdown의 로컬 파일 링크 및 상대 경로·절대 경로·`file://` 이미지 표시
+- Markdown을 HTML로 내보내거나 인쇄 대화 상자에서 PDF로 저장
+- 이미지의 확대·회전·화면 맞춤과 PDF의 페이지 이동·확대·회전·비밀번호 입력
+- PDF.js 렌더링 자산을 번들에 포함해 로컬 PDF를 오프라인으로 열기
 
-## 개발
+| 단축키 | 동작 |
+| --- | --- |
+| `Ctrl+O` | 파일 열기 |
+| `Ctrl+Shift+O` | 폴더 열기 |
+| `Ctrl+F` | Markdown 문서 내 찾기 |
+| `Ctrl+P` | Markdown 인쇄 또는 PDF 저장 |
 
-필수 도구:
+### Windows 개발과 테스트
 
-- Go
-- Node.js/npm
-- Wails CLI
+Go 1.23 이상, Node.js 24와 npm, Wails v2 CLI 및 WebView2 런타임이 필요합니다. 저장소 루트의 PowerShell에서 실행합니다.
 
 ```powershell
-npm install --prefix frontend
+npm ci --prefix frontend
 wails dev
 ```
 
-## 빌드
+테스트와 릴리스 빌드는 다음 명령으로 실행합니다. 프런트엔드 빌드를 먼저 실행하면 Go가 임베드할 웹 자산이 생성됩니다.
 
 ```powershell
+npm test --prefix frontend
+npm run build --prefix frontend
+go test -count=1 ./...
 wails build -skipbindings
 ```
 
-빌드 산출물:
+실행 파일은 `build/bin/MarkdownViewer.exe`에 생성됩니다.
 
-```text
-build/bin/MarkdownViewer.exe
-```
+## Android
 
-## 테스트
+Markdown, 이미지, PDF, Office, HTML과 영상을 지원합니다. 기기 폴더나 SMB 공유를 탐색하고, SMB 폴더를 기기에 보관해 오프라인에서 열 수 있습니다. 집중 모드, 화면 크기에 맞춰 바뀌는 레이아웃, 제스처 바인딩, 지원되는 펜의 원격 스크롤을 제공합니다.
 
-```powershell
-go test -count=1 ./...
-npm test --prefix frontend -- imagePaths
-npm run build --prefix frontend
-```
-
-## 릴리스
-
-현재 릴리스: `v0.1.0`
-
-변경 내역은 [CHANGELOG.md](./CHANGELOG.md)를 확인하세요.
+지원 형식, 기능별 사용법, SDK 설정과 디버그 APK 빌드는 [Android README](./mobile/android/README.md)에 정리되어 있습니다.
