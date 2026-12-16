@@ -2,13 +2,12 @@
 
 Windows와 Android에서 Markdown과 로컬 문서를 읽는 뷰어입니다. Windows 앱은 Wails로, Android 앱은 Kotlin과 Jetpack Compose로 구성되어 있습니다.
 
-- Windows용 [v0.1.0 실행 파일](./release/MarkdownViewer-0.1.0-windows-amd64.exe)
+- Windows x64용 [v0.2.0 EXE](https://github.com/WackyGameStudio/Markdown-Viewer/releases/download/v0.2.0/MarkdownViewer-0.2.0-windows-amd64.exe)
+- Android 9 이상용 [v0.2.0 APK](https://github.com/WackyGameStudio/Markdown-Viewer/releases/download/v0.2.0/MarkdownViewer-0.2.0-android.apk)
 - Android [설치·빌드 안내](./mobile/android/README.md)
 - [변경 내역](./CHANGELOG.md)
 
 ## Windows
-
-아래 기능은 현재 소스 기준입니다. 다음 배포에 포함될 변경은 [미배포 변경 내역](./CHANGELOG.md#unreleased)에서 확인할 수 있습니다.
 
 | 종류 | 지원 확장자 | 보기 제한 |
 | --- | --- | --- |

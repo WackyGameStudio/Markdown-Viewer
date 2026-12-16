@@ -6,6 +6,8 @@ Wails v3와 다른 크로스플랫폼 선택지를 비교한 근거는 [ARCHITEC
 
 ## 빠른 시작
 
+Android 9 이상에서는 GitHub에서 [v0.2.0 APK](https://github.com/WackyGameStudio/Markdown-Viewer/releases/download/v0.2.0/MarkdownViewer-0.2.0-android.apk)를 내려받아 설치할 수 있습니다. GitHub APK는 최적화된 빌드에 개발 키로 서명한 직접 설치용 패키지입니다.
+
 필수 준비물은 Android Studio(번들 JBR 포함), Android SDK Platform·Build Tools 37, Platform Tools, Node.js/npm입니다. 실기기에 설치할 때는 기기의 개발자 옵션과 USB 디버깅도 켭니다.
 
 저장소 루트의 PowerShell에서 다음 명령을 실행하면 웹 뷰어 테스트·번들, Android 단위 테스트·린트, 디버그 APK 빌드와 연결 기기 설치까지 진행됩니다.

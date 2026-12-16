@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Fixed
 
 - Preserved Mermaid node and edge labels inside SVG foreignObject elements during sanitization, including Korean text and line breaks, while retaining script and event-handler filtering.
