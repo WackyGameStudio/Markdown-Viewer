@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { GetImageData } from '../../wailsjs/go/main/App';
 import { isDirectImageSource, resolveLocalImagePath } from '../utils/imagePaths';
+import { getReferenceFragment } from '../utils/documents';
 
 export const MarkdownLinkContext = createContext(false);
 
@@ -68,7 +69,8 @@ function MarkdownImage({
     GetImageData(resolvedPath)
       .then((image) => {
         if (isCancelled) return;
-        setImageSrc(image.dataUrl);
+        const fragment = image.mimeType === 'image/svg+xml' ? getReferenceFragment(source) : undefined;
+        setImageSrc(image.dataUrl + (fragment ? `#${encodeURIComponent(fragment)}` : ''));
         setImageState('ready');
       })
       .catch((error) => {
@@ -113,6 +115,7 @@ function MarkdownImage({
   return (
     <img
       {...props}
+      style={{ ...props.style, ...(props.height && Number(props.height) > 0 ? { height: Number(props.height) } : {}) }}
       src={imageSrc}
       alt={alt}
       className={getImageClassName(className, isInsideLink)}
@@ -125,6 +128,8 @@ function MarkdownImage({
         }
       }}
       onKeyDown={handleKeyDown}
+      loading={props.loading || 'lazy'}
+      onError={() => setImageState('error')}
     />
   );
 }

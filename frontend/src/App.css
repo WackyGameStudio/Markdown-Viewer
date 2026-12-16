@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import 'highlight.js/styles/github-dark.css'; /* rehype-highlight 다크 테마 */
 
 :root {
@@ -10,7 +9,7 @@
   --accent: #58a6ff;
   --accent-hover: #79c0ff;
   --border-color: #30363d;
-  --font-main: 'Inter', sans-serif;
+  --font-main: 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
 }
 
 /* Base App Layout */
@@ -309,8 +308,7 @@
   z-index: 2;
 }
 .sidebar:hover {
-  width: 450px;
-  box-shadow: 4px 0 15px rgba(0, 0, 0, 0.4);
+  width: 100%;
 }
 
 .toc-sidebar-wrapper {
@@ -328,8 +326,7 @@
   z-index: 2;
 }
 .toc-sidebar:hover {
-  width: 400px;
-  box-shadow: -4px 0 15px rgba(0, 0, 0, 0.4);
+  width: 100%;
 }
 
 .content-pane {
@@ -651,4 +648,278 @@
 .empty-state h2 {
   color: var(--text-primary);
   font-weight: 500;
+}
+
+.viewport-slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.content-pane {
+  min-width: 0;
+}
+
+.content-pane.binary-content-pane {
+  overflow: hidden;
+  padding: 0;
+}
+
+.tree-empty {
+  padding: 10px 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.sidebar-header-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.toc-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* Standalone document viewers */
+.document-viewer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-primary);
+}
+
+.document-toolbar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 50px;
+  min-width: 0;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+
+.document-toolbar-title {
+  min-width: 80px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-toolbar-controls {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  margin-left: auto;
+  overflow-x: auto;
+  gap: 4px;
+}
+
+.document-meta {
+  margin-right: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.viewer-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.viewer-icon-button:hover:not(:disabled),
+.viewer-icon-button:focus-visible {
+  border-color: var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.viewer-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
+.viewer-zoom-label {
+  flex: 0 0 46px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.document-toolbar-separator {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 22px;
+  margin: 0 5px;
+  background: var(--border-color);
+}
+
+.viewer-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  padding: 24px;
+  color: var(--text-secondary);
+  text-align: center;
+  gap: 8px;
+}
+
+.viewer-status-error strong {
+  color: #f85149;
+}
+
+.viewer-status-error span {
+  max-width: 680px;
+  overflow-wrap: anywhere;
+}
+
+.image-viewer-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 32px;
+  overflow: auto;
+  background: #11161c;
+}
+
+.standalone-image {
+  display: block;
+  max-width: calc(100% - 24px);
+  max-height: calc(100vh - 190px);
+  object-fit: contain;
+  transform-origin: center;
+  cursor: zoom-in;
+}
+
+.pdf-viewer-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 28px;
+  overflow: auto;
+  background: #202124;
+}
+
+.pdf-document {
+  min-width: 280px;
+  margin: 0 auto;
+}
+
+.pdf-document .react-pdf__Page {
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.pdf-document .react-pdf__Page__canvas {
+  display: block;
+}
+
+.pdf-page-input {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  outline: none;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+
+.pdf-page-input:focus {
+  border-color: var(--accent);
+}
+
+.pdf-page-total {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pdf-password-dialog {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(360px, calc(100% - 40px));
+  padding: 24px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  color: var(--text-primary);
+  transform: translate(-50%, -50%);
+  gap: 12px;
+  z-index: 5;
+}
+
+.pdf-password-dialog span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.pdf-password-dialog input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  outline: none;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.pdf-password-dialog input:focus {
+  border-color: var(--accent);
+}
+
+.viewer-command-button {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #0d1117;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewer-command-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }

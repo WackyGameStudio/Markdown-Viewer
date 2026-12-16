@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isDirectImageSource, resolveLocalImagePath } from './imagePaths';
+import {
+  isDirectImageSource,
+  resolveLocalDocumentPath,
+  resolveLocalImagePath,
+} from './imagePaths';
 
 describe('isDirectImageSource', () => {
   it('keeps browser-rendered sources unchanged', () => {
@@ -61,6 +65,13 @@ describe('resolveLocalImagePath', () => {
   });
 
   it('throws a source decode error for malformed normal paths', () => {
-    expect(() => resolveLocalImagePath('images/%E0%A4%A.png', activeFile)).toThrow('Invalid image source path');
+    expect(() => resolveLocalImagePath('images/%E0%A4%A.png', activeFile)).toThrow('Invalid document reference');
+  });
+});
+
+describe('resolveLocalDocumentPath', () => {
+  it('uses the same resolver for linked local documents', () => {
+    expect(resolveLocalDocumentPath('../manual.pdf', 'D:\\docs\\notes\\index.md'))
+      .toBe('D:\\docs\\manual.pdf');
   });
 });

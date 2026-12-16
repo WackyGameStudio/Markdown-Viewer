@@ -1,3 +1,5 @@
+import { stripDocumentReferenceSuffix } from './documents';
+
 const directSourcePrefixes = ['http://', 'https://', 'data:', 'blob:', '//'];
 
 export function isDirectImageSource(src?: string): boolean {
@@ -8,32 +10,38 @@ export function isDirectImageSource(src?: string): boolean {
   return directSourcePrefixes.some((prefix) => lower.startsWith(prefix));
 }
 
-export function resolveLocalImagePath(src: string, activeFile: string): string {
+export function resolveLocalDocumentPath(src: string, activeFile: string): string {
   const trimmedSrc = src.trim();
   if (!trimmedSrc) {
-    throw new Error('Image source is empty');
+    throw new Error('Document reference is empty');
   }
 
   const trimmedActiveFile = activeFile.trim();
   if (!trimmedActiveFile) {
-    throw new Error('Active markdown file is empty');
+    throw new Error('Active document path is empty');
   }
 
   if (trimmedSrc.toLowerCase().startsWith('file://')) {
     return fileUrlToWindowsPath(trimmedSrc);
   }
 
-  const sourcePath = toWindowsPath(trimmedSrc, 'Invalid image source path');
+  const sourcePath = toWindowsPath(trimmedSrc, 'Invalid document reference');
   if (isDriveAbsolutePath(sourcePath) || isUncPath(sourcePath)) {
     return normalizeWindowsPath(sourcePath);
   }
 
   const activePath = trimmedActiveFile.toLowerCase().startsWith('file://')
     ? fileUrlToWindowsPath(trimmedActiveFile)
-    : toWindowsPath(trimmedActiveFile, 'Invalid active markdown file path');
+    : trimmedActiveFile.replace(/\//g, '\\');
   const activeDir = getDirectoryName(activePath);
 
+  if (sourcePath.startsWith('\\') && /^[A-Za-z]:/.test(activePath)) return normalizeWindowsPath(activePath.slice(0, 2) + sourcePath);
+
   return normalizeWindowsPath(joinWindowsPath(activeDir, sourcePath));
+}
+
+export function resolveLocalImagePath(src: string, activeFile: string): string {
+  return resolveLocalDocumentPath(stripDocumentReferenceSuffix(src), activeFile);
 }
 
 function fileUrlToWindowsPath(src: string): string {
@@ -72,7 +80,7 @@ function toWindowsPath(path: string, decodeErrorMessage: string): string {
 
 function decodePath(value: string, errorMessage: string): string {
   try {
-    return decodeURIComponent(value);
+    return decodeURIComponent(value.replace(/%(?![\da-f]{2})/gi, '%25'));
   } catch {
     throw new Error(errorMessage);
   }
