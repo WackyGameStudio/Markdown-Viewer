@@ -1,183 +1,144 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import {
-  requestTrigger,
-  type ViewerGestureSettings,
-  type ViewerGestureTrigger,
-} from './bridge';
-
-type Point = { x: number; y: number };
+import { requestTrigger, type ViewerGestureSettings, type ViewerGestureTrigger } from './bridge';
+import { classifyTapZone, distance, ZoneTapSequence, type Point, type ZoneTap } from './zoneTaps';
 
 export function classifyEdgeSwipe(
-  viewport: { width: number; height: number },
-  start: Point,
-  end: Point,
+  viewport: { width: number; height: number }, start: Point, end: Point,
   settings: Pick<ViewerGestureSettings, 'edgeLeft' | 'edgeRight' | 'edgeTop'>,
 ): ViewerGestureTrigger | null {
-  const edge = 32;
-  const threshold = 72;
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-
-  if (settings.edgeLeft && start.x <= edge && dx >= threshold && Math.abs(dx) > Math.abs(dy) * 1.25) {
-    return 'edge-left-in';
-  }
-  if (
-    settings.edgeRight &&
-    start.x >= viewport.width - edge &&
-    dx <= -threshold &&
-    Math.abs(dx) > Math.abs(dy) * 1.25
-  ) {
-    return 'edge-right-in';
-  }
-  if (settings.edgeTop && start.y <= edge && dy >= threshold && Math.abs(dy) > Math.abs(dx) * 1.25) {
-    return 'edge-top-in';
-  }
+  const dx = end.x - start.x, dy = end.y - start.y;
+  if (settings.edgeLeft && start.x <= 32 && dx >= 72 && Math.abs(dx) > Math.abs(dy) * 1.25) return 'edge-left-in';
+  if (settings.edgeRight && start.x >= viewport.width - 32 && dx <= -72 && Math.abs(dx) > Math.abs(dy) * 1.25) return 'edge-right-in';
+  if (settings.edgeTop && start.y <= 32 && dy >= 72 && Math.abs(dy) > Math.abs(dx) * 1.25) return 'edge-top-in';
   return null;
 }
 
-export function useViewerGestures(
-  rootRef: RefObject<HTMLElement | null>,
-  settings: ViewerGestureSettings,
-): void {
+// Use the visible reading surface, not the toolbar or a scaled page/image inside it.
+const surfaces = '.markdown-scroll, .image-stage, .pdf-stage, .office-stage';
+const controls = 'a, button, input, textarea, select, summary, video, [role="button"], [role="dialog"], [contenteditable]:not([contenteditable="false"]), .viewer-toolbar, .reader-toolbar, .find-bar, .lightbox, .password-dialog';
+function readingSurface(root: HTMLElement, target: EventTarget | null, excludeImages = true): HTMLElement | null {
+  if (!(target instanceof Element) || target.closest(controls) || excludeImages && target.closest('img') || root.querySelector('[role="dialog"], .lightbox, .password-dialog') || !window.getSelection()?.isCollapsed) return null;
+  const surface = target.closest<HTMLElement>(surfaces);
+  return surface && root.contains(surface) ? surface : null;
+}
+function zoneAt(surface: HTMLElement, point: Point): ZoneTap | null {
+  const r = surface.getBoundingClientRect();
+  return classifyTapZone(r.width, r.height, { x: point.x - r.left, y: point.y - r.top });
+}
+
+export function useViewerGestures(rootRef: RefObject<HTMLElement | null>, settings: ViewerGestureSettings, documentKey = ''): void {
+  const sequence = useRef(new ZoneTapSequence());
+  const suppressed = useRef({ until: 0, point: { x: 0, y: 0 } });
+  // Saving scroll position sends a fresh payload. That must not reset a tap in progress.
+  const settingsKey = JSON.stringify(settings);
   useEffect(() => {
     const root = rootRef.current;
-    if (!root) return undefined;
-
-    const active = new Map<number, { start: Point; last: Point; startedAt: number }>();
-    let maxPointerCount = 0;
-    let groupStartedAt = 0;
-    let groupMoved = false;
-    let tapCount = 0;
-    let lastTapAt = 0;
-    let lastTap = { x: 0, y: 0 };
+    const config: ViewerGestureSettings = JSON.parse(settingsKey);
+    sequence.current.cancel();
+    if (!root || config.touchExploration) return;
+    type Track = { start: Point; startedAt: number; surface: HTMLElement | null; zone: ZoneTap | null };
+    const active = new Map<number, Track>();
+    let maxCount = 0, groupStartedAt = 0, moved = false, excluded = false;
     let edgeTouch: { start: Point; triggered: boolean } | null = null;
-
-    const resetGroup = () => {
-      active.clear();
-      maxPointerCount = 0;
-      groupStartedAt = 0;
-      groupMoved = false;
+    const cancel = () => { sequence.current.cancel(); moved = true; edgeTouch = null; };
+    const emit = (trigger: ViewerGestureTrigger, point: Point) => {
+      suppressed.current = { until: performance.now() + 500, point };
+      requestTrigger(trigger);
     };
-
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') return;
-      const now = performance.now();
-      if (active.size === 0) {
-        groupStartedAt = now;
-        groupMoved = false;
-        maxPointerCount = 0;
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') { cancel(); return; }
+      const point = { x: event.clientX, y: event.clientY }, now = performance.now();
+      const surface = readingSurface(root, event.target), zone = surface ? zoneAt(surface, point) : null;
+      if (!active.size) { maxCount = 0; groupStartedAt = now; moved = false; excluded = false; }
+      excluded ||= !surface;
+      active.set(event.pointerId, { start: point, startedAt: now, surface, zone });
+      maxCount = Math.max(maxCount, active.size);
+      if (maxCount > 1 || excluded) sequence.current.cancel();
+      if (maxCount > 3) moved = true;
+      if (!excluded && maxCount === 1 && sequence.current.isSecondTap(point, now, zone, config)) event.preventDefault();
+    };
+    const onMove = (event: PointerEvent) => {
+      const track = active.get(event.pointerId);
+      if (track && distance(track.start, { x: event.clientX, y: event.clientY }) > (config.touchSlop ?? 8)) { sequence.current.cancel(); moved = true; }
+    };
+    const onUp = (event: PointerEvent) => {
+      const track = active.get(event.pointerId);
+      if (!track) return;
+      const point = { x: event.clientX, y: event.clientY }, now = performance.now();
+      if (distance(track.start, point) > (config.touchSlop ?? 8)) cancel();
+      const surface = readingSurface(root, event.target);
+      if (!surface || surface !== track.surface) excluded = true;
+      if (maxCount === 1) {
+        if (!moved && !excluded && now - track.startedAt <= 320 && surface && zoneAt(surface, point) === track.zone) {
+          const trigger = sequence.current.complete(point, track.startedAt, now, track.zone, config);
+          if (trigger) { event.preventDefault(); emit(trigger, point); }
+        } else sequence.current.cancel();
       }
-      const point = { x: event.clientX, y: event.clientY };
-      active.set(event.pointerId, { start: point, last: point, startedAt: now });
-      maxPointerCount = Math.max(maxPointerCount, active.size);
-      if (active.size > 3) groupMoved = true;
-    };
-
-    const onPointerMove = (event: PointerEvent) => {
-      const pointer = active.get(event.pointerId);
-      if (!pointer) return;
-      pointer.last = { x: event.clientX, y: event.clientY };
-      if (distance(pointer.start, pointer.last) > 28) groupMoved = true;
-    };
-
-    const onPointerUp = (event: PointerEvent) => {
-      const pointer = active.get(event.pointerId);
-      if (!pointer) return;
-      pointer.last = { x: event.clientX, y: event.clientY };
-      const now = performance.now();
-      const countBeforeRelease = active.size;
-
-      if (maxPointerCount === 1 && countBeforeRelease === 1) {
-        if (
-          !groupMoved &&
-          settings.tripleTap &&
-          now - pointer.startedAt <= 320 &&
-          !isInteractiveTarget(event.target)
-        ) {
-          const continues = now - lastTapAt <= 460 && distance(lastTap, pointer.last) <= 48;
-          tapCount = continues ? tapCount + 1 : 1;
-          lastTapAt = now;
-          lastTap = pointer.last;
-          if (tapCount === 3) {
-            tapCount = 0;
-            requestTrigger('triple-tap');
-          }
-        }
-      }
-
       active.delete(event.pointerId);
-      if (active.size === 0) {
-        if (
-          settings.threeFingerTap &&
-          maxPointerCount === 3 &&
-          !groupMoved &&
-          now - groupStartedAt <= 650
-        ) {
-          tapCount = 0;
-          requestTrigger('three-finger-tap');
-        }
-        resetGroup();
+      if (!active.size && maxCount === 3 && !moved && !excluded && now - groupStartedAt <= 650 && config.threeFingerTap) {
+        sequence.current.cancel(); emit('three-finger-tap', point);
       }
     };
-
-    const onPointerCancel = () => resetGroup();
-    const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1) {
-        edgeTouch = null;
-        return;
+    const onCancel = () => { cancel(); active.clear(); };
+    const onClick = (event: MouseEvent) => {
+      if (performance.now() < suppressed.current.until && distance(suppressed.current.point, { x: event.clientX, y: event.clientY }) <= (config.tapRadius ?? 48)) {
+        event.preventDefault(); event.stopPropagation();
       }
-      const touch = event.touches.item(0);
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || !readingSurface(root, event.target, false)) { edgeTouch = null; return; }
+      const touch = event.touches.item(0), r = root.getBoundingClientRect();
       if (!touch) return;
-      const start = { x: touch.clientX, y: touch.clientY };
-      const atEnabledEdge =
-        (settings.edgeLeft && start.x <= 32) ||
-        (settings.edgeRight && start.x >= root.clientWidth - 32) ||
-        (settings.edgeTop && start.y <= 32);
-      edgeTouch = atEnabledEdge ? { start, triggered: false } : null;
+      const start = { x: touch.clientX - r.left, y: touch.clientY - r.top };
+      edgeTouch = (config.edgeLeft && start.x <= 32 || config.edgeRight && start.x >= r.width - 32 || config.edgeTop && start.y <= 32) ? { start, triggered: false } : null;
     };
     const onTouchMove = (event: TouchEvent) => {
-      if (!edgeTouch || event.touches.length !== 1) {
-        edgeTouch = null;
-        return;
-      }
-      const touch = event.touches.item(0);
+      if (!edgeTouch || event.touches.length !== 1) { edgeTouch = null; return; }
+      const touch = event.touches.item(0), r = root.getBoundingClientRect();
       if (!touch) return;
-      event.preventDefault();
-      if (edgeTouch.triggered) return;
-      const action = classifyEdgeSwipe(
-        { width: root.clientWidth, height: root.clientHeight },
-        edgeTouch.start,
-        { x: touch.clientX, y: touch.clientY },
-        settings,
-      );
-      if (action) {
-        edgeTouch.triggered = true;
-        tapCount = 0;
-        requestTrigger(action);
+      const end = { x: touch.clientX - r.left, y: touch.clientY - r.top };
+      const trigger = classifyEdgeSwipe(r, edgeTouch.start, end, config);
+      // Reserve only an inward swipe, before the browser commits to scrolling.
+      const direction = classifyEdgeSwipe(r, edgeTouch.start, { x: edgeTouch.start.x + (end.x - edgeTouch.start.x) * 12, y: edgeTouch.start.y + (end.y - edgeTouch.start.y) * 12 }, config);
+      if (direction || edgeTouch.triggered) event.preventDefault();
+      if (trigger && !edgeTouch.triggered) {
+        edgeTouch.triggered = true; moved = true; sequence.current.cancel();
+        emit(trigger, { x: touch.clientX, y: touch.clientY });
       }
     };
-    const onTouchEnd = () => {
-      edgeTouch = null;
-    };
-    root.addEventListener('pointerdown', onPointerDown);
-    root.addEventListener('pointermove', onPointerMove);
-    root.addEventListener('pointerup', onPointerUp);
-    root.addEventListener('pointercancel', onPointerCancel);
+    const onTouchEnd = () => { edgeTouch = null; };
+    root.addEventListener('pointerdown', onDown, true);
+    root.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    root.addEventListener('click', onClick, true);
+    root.addEventListener('dblclick', onClick, true);
+    root.addEventListener('scroll', cancel, true);
     root.addEventListener('touchstart', onTouchStart, { passive: true });
     root.addEventListener('touchmove', onTouchMove, { passive: false });
     root.addEventListener('touchend', onTouchEnd, { passive: true });
     root.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('resize', onCancel);
+    window.addEventListener('blur', onCancel);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onCancel);
+    root.querySelectorAll(surfaces).forEach(surface => observer?.observe(surface));
     return () => {
-      root.removeEventListener('pointerdown', onPointerDown);
-      root.removeEventListener('pointermove', onPointerMove);
-      root.removeEventListener('pointerup', onPointerUp);
-      root.removeEventListener('pointercancel', onPointerCancel);
+      onCancel(); observer?.disconnect();
+      root.removeEventListener('pointerdown', onDown, true);
+      root.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      root.removeEventListener('click', onClick, true);
+      root.removeEventListener('dblclick', onClick, true);
+      root.removeEventListener('scroll', cancel, true);
       root.removeEventListener('touchstart', onTouchStart);
       root.removeEventListener('touchmove', onTouchMove);
       root.removeEventListener('touchend', onTouchEnd);
       root.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('resize', onCancel);
+      window.removeEventListener('blur', onCancel);
     };
-  }, [rootRef, settings]);
+  }, [rootRef, settingsKey, documentKey]);
 }
 
 export function usePinchZoom(
@@ -227,13 +188,4 @@ function touchDistance(touches: TouchList): number {
   const second = touches.item(1);
   if (!first || !second) return 0;
   return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
-}
-
-function distance(first: Point, second: Point): number {
-  return Math.hypot(second.x - first.x, second.y - first.y);
-}
-
-function isInteractiveTarget(target: EventTarget | null): boolean {
-  return target instanceof Element &&
-    target.closest('a, button, input, textarea, select, [role="button"], [contenteditable="true"]') !== null;
 }

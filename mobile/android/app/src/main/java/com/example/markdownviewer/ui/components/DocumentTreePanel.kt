@@ -30,6 +30,8 @@ import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,8 +39,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -49,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import com.example.markdownviewer.R
 import com.example.markdownviewer.model.DocumentKind
 import com.example.markdownviewer.model.DocumentNode
+import com.example.markdownviewer.model.flatten
+import com.example.markdownviewer.data.SmbDocumentUri
 
 @Composable
 fun DocumentTreePanel(
@@ -61,7 +69,10 @@ fun DocumentTreePanel(
   onRefresh: () -> Unit,
   onToggleBookmark: () -> Unit,
   modifier: Modifier = Modifier,
+  onKeepOffline: (DocumentNode) -> Unit = {},
+  onSearchFolder: () -> Unit = {},
 ) {
+  var filter by remember(root?.uri) { mutableStateOf("") }
   Surface(modifier = modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
     Column(Modifier.fillMaxSize()) {
       Row(
@@ -97,6 +108,11 @@ fun DocumentTreePanel(
         }
       }
       HorizontalDivider()
+      if (root != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+        OutlinedTextField(value = filter, onValueChange = { filter = it.take(200) }, singleLine = true,
+          label = { Text(stringResource(R.string.reader_file_filter)) }, modifier = Modifier.weight(1f))
+        IconButton(onClick = onSearchFolder) { Icon(Icons.Outlined.Search, stringResource(R.string.reader_search_contents)) }
+      }
 
       when {
         isLoading ->
@@ -112,7 +128,10 @@ fun DocumentTreePanel(
             )
           }
         else -> {
-          val rows = remember(root, expandedFolders) { visibleRows(root, expandedFolders) }
+          val rows = remember(root, expandedFolders, filter) {
+            if (filter.isBlank()) visibleRows(root, expandedFolders)
+            else root.flatten().filter { !it.isFolder && it.isVisibleInTree && it.relativePath.contains(filter, ignoreCase = true) }.take(1000).map { TreeRow(it, 0) }.toList()
+          }
           LazyColumn(Modifier.fillMaxSize().padding(vertical = 6.dp)) {
             items(rows, key = { it.node.uri }) { row ->
               DocumentTreeRow(
@@ -120,6 +139,7 @@ fun DocumentTreePanel(
                 selected = row.node.uri == activeDocument?.uri,
                 expanded = row.node.uri in expandedFolders,
                 onClick = { onSelect(row.node) },
+                onKeepOffline = { onKeepOffline(row.node) },
               )
             }
           }
@@ -135,6 +155,7 @@ private fun DocumentTreeRow(
   selected: Boolean,
   expanded: Boolean,
   onClick: () -> Unit,
+  onKeepOffline: () -> Unit,
 ) {
   val background =
     if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
@@ -167,11 +188,17 @@ private fun DocumentTreeRow(
       Spacer(Modifier.width(8.dp))
       Text(
         text = row.node.name,
+        modifier = Modifier.weight(1f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyMedium,
         color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
       )
+      if (row.node.isFolder && SmbDocumentUri.isSmb(row.node.uri)) {
+        IconButton(onClick = onKeepOffline, modifier = Modifier.size(40.dp)) {
+          Icon(Icons.Outlined.DownloadForOffline, stringResource(R.string.offline_keep), Modifier.size(20.dp))
+        }
+      }
     }
   }
 }

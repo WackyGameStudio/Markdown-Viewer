@@ -2,6 +2,7 @@ package com.example.markdownviewer.data
 
 import android.net.Uri
 import androidx.core.net.toUri
+import java.util.Locale
 import java.util.UUID
 
 data class SmbConnectionConfig(
@@ -33,7 +34,7 @@ data class SmbConnectionConfig(
 
     val normalizedPath = normalizeSmbPath(initialPath)
     val normalizedId = id.ifBlank { UUID.randomUUID().toString() }
-    require(ID_PATTERN.matches(normalizedId)) { "SMB 연결 식별자가 올바르지 않습니다." }
+    require(SMB_ID_PATTERN.matches(normalizedId)) { "SMB 연결 식별자가 올바르지 않습니다." }
 
     return copy(
       id = normalizedId,
@@ -68,8 +69,164 @@ data class SmbConnectionConfig(
         share = "n100-share",
       )
 
-    private val ID_PATTERN = Regex("[A-Za-z0-9._-]{1,128}")
   }
+}
+
+enum class SmbServerIcon {
+  Nas,
+  Server,
+  Computer,
+}
+
+enum class SmbCredentialState {
+  Ready,
+  NotSaved,
+  Invalidated,
+}
+
+data class SmbServerProfile(
+  val id: String,
+  val name: String,
+  val host: String,
+  val port: Int = DEFAULT_SMB_PORT,
+  val username: String = "",
+  val password: String = "",
+  val domain: String = "",
+  val rememberPassword: Boolean = true,
+  val credentialState: SmbCredentialState = SmbCredentialState.Ready,
+  val requireSigning: Boolean = true,
+  val requireEncryption: Boolean = false,
+  val icon: SmbServerIcon = SmbServerIcon.Nas,
+  val colorIndex: Int = 0,
+  val lastConnectedAt: Long = 0L,
+) {
+  fun validated(): SmbServerProfile {
+    val normalizedHost = host.trim().removeSurrounding("[", "]")
+    require(normalizedHost.isNotBlank()) { "서버 주소를 입력해 주세요." }
+    require(normalizedHost.none { it == '/' || it == '\\' || it.isISOControl() }) {
+      "서버 주소에는 경로를 포함할 수 없습니다."
+    }
+    require(port in 1..65_535) { "포트는 1~65535 사이여야 합니다." }
+    val normalizedId = id.ifBlank { UUID.randomUUID().toString() }
+    require(SMB_ID_PATTERN.matches(normalizedId)) { "SMB 연결 식별자가 올바르지 않습니다." }
+
+    return copy(
+      id = normalizedId,
+      name = name.trim().ifBlank { normalizedHost },
+      host = normalizedHost,
+      username = username.trim(),
+      domain = domain.trim(),
+      credentialState =
+        when {
+          password.isNotEmpty() || username.isEmpty() -> SmbCredentialState.Ready
+          !rememberPassword -> SmbCredentialState.NotSaved
+          else -> credentialState
+        },
+      colorIndex = Math.floorMod(colorIndex, SMB_PROFILE_COLOR_COUNT),
+    )
+  }
+
+  val identityKey: String
+    get() =
+      listOf(
+          host.trim().removeSurrounding("[", "]").lowercase(Locale.ROOT),
+          port.toString(),
+          username.trim().lowercase(Locale.ROOT),
+          domain.trim().lowercase(Locale.ROOT),
+          requireSigning.toString(),
+          requireEncryption.toString(),
+        )
+        .joinToString("\u0000")
+
+  companion object {
+    fun newDraft(): SmbServerProfile {
+      val id = UUID.randomUUID().toString()
+      return SmbServerProfile(
+        id = id,
+        name = "",
+        host = "",
+        colorIndex = Math.floorMod(id.hashCode(), SMB_PROFILE_COLOR_COUNT),
+      )
+    }
+  }
+}
+
+data class SmbFolderLocation(
+  val id: String,
+  val serverProfileId: String,
+  val name: String,
+  val share: String,
+  val path: String = "",
+  val isPinned: Boolean = false,
+  val lastOpenedAt: Long = 0L,
+) {
+  fun validated(): SmbFolderLocation {
+    val normalizedId = id.ifBlank { UUID.randomUUID().toString() }
+    require(SMB_ID_PATTERN.matches(normalizedId)) { "SMB 연결 식별자가 올바르지 않습니다." }
+    require(SMB_ID_PATTERN.matches(serverProfileId)) { "SMB 연결 식별자가 올바르지 않습니다." }
+    val normalizedShare = share.trim()
+    require(normalizedShare.isNotBlank()) { "공유 이름을 입력해 주세요." }
+    require(normalizedShare.none { it == '/' || it == '\\' || it.isISOControl() }) {
+      "공유 이름에는 경로 구분자를 포함할 수 없습니다."
+    }
+    val normalizedPath = normalizeSmbPath(path)
+    val fallbackName = normalizedPath.substringAfterLast('\\').ifBlank { normalizedShare }
+    return copy(
+      id = normalizedId,
+      name = name.trim().ifBlank { fallbackName },
+      share = normalizedShare,
+      path = normalizedPath,
+    )
+  }
+
+  fun toConnectionConfig(profile: SmbServerProfile): SmbConnectionConfig {
+    require(serverProfileId == profile.id) { "SMB 서버 프로필이 일치하지 않습니다." }
+    val normalizedProfile = profile.validated()
+    val normalizedLocation = validated()
+    return SmbConnectionConfig(
+        id = normalizedLocation.id,
+        name = normalizedLocation.name,
+        host = normalizedProfile.host,
+        port = normalizedProfile.port,
+        share = normalizedLocation.share,
+        initialPath = normalizedLocation.path,
+        username = normalizedProfile.username,
+        password = normalizedProfile.password,
+        domain = normalizedProfile.domain,
+        requireSigning = normalizedProfile.requireSigning,
+        requireEncryption = normalizedProfile.requireEncryption,
+      )
+      .validated()
+  }
+
+  val uncSuffix: String
+    get() = if (path.isBlank()) share else "$share\\$path"
+
+  companion object {
+    fun newDraft(profileId: String): SmbFolderLocation =
+      SmbFolderLocation(
+        id = UUID.randomUUID().toString(),
+        serverProfileId = profileId,
+        name = "",
+        share = "",
+      )
+  }
+}
+
+data class SmbSavedState(
+  val profiles: List<SmbServerProfile> = emptyList(),
+  val locations: List<SmbFolderLocation> = emptyList(),
+) {
+  fun profileFor(location: SmbFolderLocation): SmbServerProfile? =
+    profiles.firstOrNull { it.id == location.serverProfileId }
+
+  fun configFor(locationId: String): SmbConnectionConfig? {
+    val location = locations.firstOrNull { it.id == locationId } ?: return null
+    val profile = profileFor(location) ?: return null
+    return runCatching { location.toConnectionConfig(profile) }.getOrNull()
+  }
+
+  fun connections(): List<SmbConnectionConfig> = locations.mapNotNull { configFor(it.id) }
 }
 
 data class SmbDocumentLocation(
@@ -118,3 +275,7 @@ internal fun normalizeSmbPath(value: String): String {
 }
 
 const val DEFAULT_SMB_PORT = 445
+
+const val SMB_PROFILE_COLOR_COUNT = 8
+
+private val SMB_ID_PATTERN = Regex("[A-Za-z0-9._-]{1,128}")

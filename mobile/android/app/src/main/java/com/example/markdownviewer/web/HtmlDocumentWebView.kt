@@ -26,7 +26,7 @@ import androidx.webkit.WebViewClientCompat
 import com.example.markdownviewer.data.ViewerSettings
 import com.example.markdownviewer.model.DocumentNode
 import com.example.markdownviewer.model.GestureTrigger
-import com.example.markdownviewer.ui.nativeDocumentGestures
+import com.example.markdownviewer.ui.rememberTouchExploration
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 
@@ -52,11 +52,15 @@ fun HtmlDocumentWebView(
   val currentMimeType by rememberUpdatedState(resourceMimeType)
   val currentNavigate by rememberUpdatedState(onNavigate)
   val currentOpenExternal by rememberUpdatedState(onOpenExternal)
+  val currentGesture by rememberUpdatedState(onGestureTrigger)
+  val touchExploration = rememberTouchExploration()
   var rendererGeneration by remember { mutableIntStateOf(0) }
+  val readerControls = com.example.markdownviewer.ui.LocalReaderControls.current
   var managedWebView by remember(document.uri, rendererGeneration) { mutableStateOf<WebView?>(null) }
 
   DisposableEffect(document.uri, rendererGeneration) {
     onDispose {
+      managedWebView?.let { readerControls?.detach(it) }
       managedWebView?.stopLoading()
       managedWebView?.destroy()
       managedWebView = null
@@ -65,7 +69,7 @@ fun HtmlDocumentWebView(
 
   key(document.uri, rendererGeneration) {
     AndroidView(
-      modifier = modifier.nativeDocumentGestures(settings, focusMode, onGestureTrigger),
+      modifier = modifier,
       factory = { context ->
         val assetLoader =
           WebViewAssetLoader.Builder()
@@ -81,7 +85,7 @@ fun HtmlDocumentWebView(
             )
             .build()
 
-        WebView(context).apply {
+        GestureHtmlWebView(context).apply {
           managedWebView = this
           setBackgroundColor(webViewBackground)
           alpha = 0f
@@ -140,6 +144,7 @@ fun HtmlDocumentWebView(
                 detail: RenderProcessGoneDetail,
               ): Boolean {
                 Log.e(HTML_LOG_TAG, "HTML renderer exited (crashed=${detail.didCrash()})")
+                readerControls?.detach(view)
                 view.destroy()
                 managedWebView = null
                 rendererGeneration += 1
@@ -150,6 +155,11 @@ fun HtmlDocumentWebView(
         }
       },
       update = { webView ->
+        readerControls?.attach(webView) { direction -> webView.scrollFromPen(direction) }
+        webView.viewerSettings = settings
+        webView.focusMode = focusMode
+        webView.touchExploration = touchExploration
+        webView.onGesture = { currentGesture(it) }
         webView.setBackgroundColor(webViewBackground)
         webView.settings.apply {
           setSupportZoom(settings.pinchZoomHtml)

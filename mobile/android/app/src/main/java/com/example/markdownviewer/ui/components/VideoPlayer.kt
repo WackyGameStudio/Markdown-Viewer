@@ -2,7 +2,6 @@ package com.example.markdownviewer.ui.components
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,6 +62,7 @@ import com.example.markdownviewer.data.SmbDocumentUri
 import com.example.markdownviewer.model.DocumentNode
 import com.example.markdownviewer.model.GestureTrigger
 import com.example.markdownviewer.ui.nativeDocumentGestures
+import com.example.markdownviewer.ui.rememberTouchExploration
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -82,10 +81,12 @@ fun VideoPlayer(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val touchExploration = rememberTouchExploration()
   val smbVideoOpenError = stringResource(R.string.error_smb_video_open)
   val videoPositionError = stringResource(R.string.error_video_position_out_of_range)
   val lifecycleOwner = LocalLifecycleOwner.current
-  val hostView = LocalView.current
+  val screenAwake = com.example.markdownviewer.ui.LocalScreenAwake.current
+  val screenAwakeOwner = remember { Any() }
   val restoredPosition =
     if (settings.videoRememberPosition) videoPositionFromState(initialViewState) else 0L
   val player =
@@ -181,9 +182,9 @@ fun VideoPlayer(
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  DisposableEffect(settings.videoKeepScreenOn, isPlaying, hostView) {
-    hostView.keepScreenOn = settings.videoKeepScreenOn && isPlaying
-    onDispose { hostView.keepScreenOn = false }
+  DisposableEffect(settings.videoKeepScreenOn, isPlaying, screenAwake, screenAwakeOwner) {
+    screenAwake?.video(screenAwakeOwner, settings.videoKeepScreenOn && isPlaying)
+    onDispose { screenAwake?.video(screenAwakeOwner, false) }
   }
 
   LaunchedEffect(player, settings.videoRememberPosition) {
@@ -203,11 +204,7 @@ fun VideoPlayer(
   }
 
   Box(
-    modifier =
-      modifier.background(Color.Black)
-        .nativeDocumentGestures(settings, focusMode, onGestureTrigger)
-        .transformable(transformState, enabled = settings.pinchZoomVideo)
-        .clickable { localControlsVisible = !localControlsVisible },
+    modifier = modifier.background(Color.Black),
   ) {
     ContentFrame(
       player = player,
@@ -215,6 +212,12 @@ fun VideoPlayer(
       contentScale = if (fillScreen) ContentScale.Crop else ContentScale.Fit,
       shutter = { Box(Modifier.fillMaxSize().background(Color.Black)) },
     )
+
+    // Controls are separate siblings above this surface and keep their own touch handling.
+    Box(Modifier.fillMaxSize()
+      .nativeDocumentGestures(settings, focusMode, { savePosition(); onGestureTrigger(it) }, document.uri,
+        onSingleTap = { localControlsVisible = !localControlsVisible })
+      .transformable(transformState, enabled = settings.pinchZoomVideo))
 
     if (playbackState == Player.STATE_BUFFERING) {
       CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
@@ -231,7 +234,7 @@ fun VideoPlayer(
       )
     }
 
-    if (controlsVisible || localControlsVisible) {
+    if (controlsVisible || localControlsVisible || touchExploration) {
       VideoControls(
         title = document.name,
         isPlaying = isPlaying,

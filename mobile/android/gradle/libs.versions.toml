@@ -42,6 +42,9 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "android
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 smbj = { module = "com.hierynomus:smbj", version = "0.15.0" }
+smbj-rpc = { module = "com.rapid7.client:dcerpc", version = "0.12.13" }
+guava-android = { module = "com.google.guava:guava", version = "33.4.0-android" }
+listenablefuture-empty = { module = "com.google.guava:listenablefuture", version = "9999.0-empty-to-avoid-conflict-with-guava" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

@@ -19,6 +19,7 @@ data class DocumentNode(
   val kind: DocumentKind,
   val sizeBytes: Long = 0,
   val children: List<DocumentNode> = emptyList(),
+  val lastModified: Long = 0,
 ) {
   val isFolder: Boolean
     get() = kind == DocumentKind.Folder
@@ -41,7 +42,7 @@ data class FolderReference(
 data class TocItem(
   val text: String,
   val level: Int,
-  val headingIndex: Int,
+  val id: String,
 )
 
 fun DocumentNode.flatten(): Sequence<DocumentNode> =

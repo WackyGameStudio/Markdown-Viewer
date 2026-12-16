@@ -5,8 +5,10 @@ import android.content.ClipData
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -50,11 +52,14 @@ import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -72,6 +77,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -100,8 +109,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
 import com.example.markdownviewer.R
 import com.example.markdownviewer.data.AppLanguagePreferences
 import com.example.markdownviewer.data.RandomAccessDocument
@@ -118,7 +132,12 @@ import com.example.markdownviewer.ui.components.DocumentTreePanel
 import com.example.markdownviewer.ui.components.SmbConnectionsDialog
 import com.example.markdownviewer.ui.components.TocPanel
 import com.example.markdownviewer.ui.components.ViewerSettingsDialog
+import com.example.markdownviewer.ui.components.OfflineFolderDialog
+import com.example.markdownviewer.ui.components.OfflineLibraryDialog
+import com.example.markdownviewer.ui.components.OfflineTransferProgress
+import com.example.markdownviewer.ui.components.DownloadFileDialog
 import com.example.markdownviewer.web.HeadingRequest
+import com.example.markdownviewer.web.ReaderBridgeActions
 import java.util.Locale
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
@@ -134,32 +153,135 @@ private enum class EdgePanel {
 @Composable
 fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
   val uiState by viewModel.state.collectAsStateWithLifecycle()
+  val offlineState by viewModel.offlineTransfers.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val appLanguage = AppLanguagePreferences.current(context)
   val smbPreparingExternalMessage = stringResource(R.string.message_preparing_smb_external)
   val prepareExternalErrorMessage = stringResource(R.string.error_prepare_external)
   val noLinkAppMessage = stringResource(R.string.error_no_link_app)
   val settingsSaveErrorMessage = stringResource(R.string.error_settings_save)
+  val localNetworkPermissionDeniedMessage =
+    stringResource(R.string.smb_local_network_permission_denied)
   val snackbarHostState = remember { SnackbarHostState() }
+  var showReadingBookmarks by rememberSaveable { mutableStateOf(false) }
+  var showFolderSearch by rememberSaveable { mutableStateOf(false) }
+  var folderQuery by rememberSaveable { mutableStateOf("") }
   var showRecent by rememberSaveable { mutableStateOf(false) }
   var showBookmarks by rememberSaveable { mutableStateOf(false) }
   var showTocSheet by rememberSaveable { mutableStateOf(false) }
   var showWidthDialog by rememberSaveable { mutableStateOf(false) }
   var showSettings by rememberSaveable { mutableStateOf(false) }
   var showSmbConnections by rememberSaveable { mutableStateOf(false) }
+  var showOffline by rememberSaveable { mutableStateOf(false) }
+  var offlineRequest by remember { mutableStateOf<OfflineFolderRequest?>(null) }
+  var downloadRequest by remember { mutableStateOf<DocumentNode?>(null) }
+  var pendingDownload by rememberSaveable { mutableStateOf<Bundle?>(null) }
+  var pendingSmbFolder by remember { mutableStateOf<FolderReference?>(null) }
   var edgePanel by remember { mutableStateOf<EdgePanel?>(null) }
   var headingRequest by remember { mutableStateOf<HeadingRequest?>(null) }
+  val readerControls = LocalReaderControls.current
+  val screenAwake = LocalScreenAwake.current
+  androidx.compose.runtime.SideEffect {
+    readerControls?.enabled = uiState.settings.penRemoteScrolling
+    readerControls?.canScroll = {
+      val current = viewModel.state.value
+      current.activeDocument != null && !current.isDocumentLoading && !current.isTreeLoading &&
+        edgePanel == null && !showSettings && !showTocSheet && !showFolderSearch &&
+        !showReadingBookmarks && !showRecent && !showBookmarks && !showWidthDialog &&
+        !showSmbConnections && !showOffline && offlineRequest == null &&
+        downloadRequest == null && pendingDownload == null && pendingSmbFolder == null
+    }
+    screenAwake?.setMode(uiState.settings.screenAwakeMode)
+  }
+  DisposableEffect(readerControls) {
+    onDispose { readerControls?.canScroll = { false } }
+  }
   val hapticFeedback = LocalHapticFeedback.current
   val coroutineScope = rememberCoroutineScope()
+  val notificationsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+  val requestTransferNotifications = {
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+      notificationsLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
+  val saveDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val document = pendingDownload?.let { saved -> runCatching {
+      DocumentNode(requireNotNull(saved.getString("uri")), requireNotNull(saved.getString("name")),
+        requireNotNull(saved.getString("path")), DocumentKind.valueOf(requireNotNull(saved.getString("kind"))),
+        saved.getLong("size"), lastModified = saved.getLong("modified"))
+    }.getOrNull() }
+    pendingDownload = null
+    if (result.resultCode == Activity.RESULT_OK && document != null) result.data?.data?.let { uri ->
+      runCatching { context.contentResolver.takePersistableUriPermission(uri,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        .onFailure { runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+      requestTransferNotifications()
+      viewModel.downloadDocument(document, uri)
+    }
+  }
+  val saveReaderHtml = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri -> viewModel.saveHtmlExport(uri) }
+  LaunchedEffect(uiState.htmlExport?.file?.absolutePath) { uiState.htmlExport?.let { saveReaderHtml.launch(it.name) } }
+  val readerActions = ReaderBridgeActions(
+    outline = viewModel::receiveOutline, heading = viewModel::receiveHeading,
+    options = viewModel::updateReaderOptions, bookmark = viewModel::toggleReadingBookmark,
+    exportHtml = viewModel::prepareHtmlExport,
+  )
+  val openSingle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) viewModel.openSingleDocument(uri)
+  }
+  val openSingleFile = { openSingle.launch(arrayOf("text/*", "image/*", "application/pdf", "application/octet-stream", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) }
+  val lifecycleOwner = LocalLifecycleOwner.current
+  LaunchedEffect(lifecycleOwner, viewModel) {
+    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) { delay(2500); viewModel.checkLocalDocumentChange() }
+    }
+  }
   val openFolder =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
       if (uri != null) viewModel.openFolder(uri)
     }
+  val localNetworkPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        val pendingFolder = pendingSmbFolder
+        pendingSmbFolder = null
+        if (pendingFolder != null) {
+          viewModel.openSavedFolder(pendingFolder)
+        } else {
+          showSmbConnections = true
+        }
+      } else {
+        Toast.makeText(
+            context,
+            localNetworkPermissionDeniedMessage,
+            Toast.LENGTH_LONG,
+          )
+          .show()
+      }
+    }
+  val openSmbConnections = {
+    pendingSmbFolder = null
+    if (
+      Build.VERSION.SDK_INT >= 37 &&
+        ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) !=
+          PackageManager.PERMISSION_GRANTED
+    ) {
+      localNetworkPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+    } else {
+      showSmbConnections = true
+    }
+  }
 
   LaunchedEffect(uiState.errorMessage) {
     val message = uiState.errorMessage ?: return@LaunchedEffect
     snackbarHostState.showSnackbar(message)
     viewModel.clearError()
+  }
+  LaunchedEffect(offlineState.message, offlineState.busy) {
+    if (!offlineState.busy) offlineState.message?.let { message ->
+      snackbarHostState.showSnackbar(message)
+      viewModel.offlineTransfers.clearMessage()
+    }
   }
 
   LaunchedEffect(uiState.activeDocument?.uri) {
@@ -204,9 +326,19 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
           }
       }
     }
-    val handleGestureTrigger: (GestureTrigger) -> Unit = { trigger ->
-      val action = uiState.settings.gestureBindings.actionFor(trigger)
-      if (action != null && uiState.settings.hapticFeedback) {
+    val zoneGestureCooldown = remember { longArrayOf(0L) }
+    val handleGestureTrigger: (GestureTrigger) -> Unit = gesture@{ trigger ->
+      val current = viewModel.state.value
+      val action = current.settings.gestureBindings.actionFor(trigger) ?: return@gesture
+      if (current.activeDocument == null || current.isDocumentLoading || current.isTreeLoading) return@gesture
+      if (trigger.isZoneTap) {
+        if (edgePanel != null || showSettings || showTocSheet || showFolderSearch || showReadingBookmarks) return@gesture
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - zoneGestureCooldown[0] < 460L) return@gesture
+        zoneGestureCooldown[0] = now
+      }
+      if (action == ViewerAction.GoBack && !current.canGoBack || action == ViewerAction.GoForward && !current.canGoForward) return@gesture
+      if (current.settings.hapticFeedback) {
         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
       }
       when (action) {
@@ -220,8 +352,9 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
           edgePanel = if (edgePanel == EdgePanel.Details) null else EdgePanel.Details
         ViewerAction.ToggleControls ->
           edgePanel = if (edgePanel == EdgePanel.Controls) null else EdgePanel.Controls
-        ViewerAction.OpenExternalApp -> uiState.activeDocument?.let(openDocumentExternally)
-        null -> Unit
+        ViewerAction.OpenExternalApp -> openDocumentExternally(current.activeDocument)
+        ViewerAction.GoBack -> viewModel.goBack()
+        ViewerAction.GoForward -> viewModel.goForward()
       }
     }
 
@@ -235,6 +368,12 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
 
     Scaffold(
       snackbarHost = { SnackbarHost(snackbarHostState) },
+      bottomBar = {
+        if (offlineState.busy && !uiState.isFocusMode) Surface {
+          OfflineTransferProgress(offlineState, { viewModel.offlineTransfers.cancel() },
+            Modifier.navigationBarsPadding().clickable { showOffline = true }.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+      },
       topBar = {
         if (!uiState.isFocusMode) TopAppBar(
           title = {
@@ -260,6 +399,21 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
             }
           },
           actions = {
+            if (layout == WindowLayout.Compact) {
+              CompactFileActions(
+                uiState = uiState,
+                onLocal = { openFolder.launch(null) }, onSmb = openSmbConnections,
+                onFile = openSingleFile, onDocumentBookmarks = { showReadingBookmarks = true },
+                onOffline = { showOffline = true }, onSettings = { showSettings = true },
+                onFocus = viewModel::toggleFocusMode, onWidth = { showWidthDialog = true },
+                onSaved = { folder ->
+                  if (SmbDocumentUri.isSmb(folder.uri) && Build.VERSION.SDK_INT >= 37 && ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+                    pendingSmbFolder = folder
+                    localNetworkPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+                  } else viewModel.openSavedFolder(folder)
+                },
+              )
+            } else {
             if (uiState.activeDocument?.kind == DocumentKind.Markdown && layout != WindowLayout.Large) {
               IconButton(onClick = { showTocSheet = true }) {
                 Icon(
@@ -296,6 +450,8 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
                 )
               }
             }
+            IconButton(onClick = openSingleFile) { Icon(Icons.Outlined.Description, stringResource(R.string.reader_open_file)) }
+            IconButton(onClick = { showReadingBookmarks = true }) { Icon(Icons.Outlined.Bookmarks, stringResource(R.string.reader_document_bookmarks)) }
             SavedFoldersMenu(
               expanded = showRecent,
               folders = uiState.recentFolders,
@@ -308,7 +464,17 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
               },
               onSelect = {
                 showRecent = false
-                viewModel.openSavedFolder(it)
+                if (
+                  SmbDocumentUri.isSmb(it.uri) &&
+                    Build.VERSION.SDK_INT >= 37 &&
+                    ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) !=
+                      PackageManager.PERMISSION_GRANTED
+                ) {
+                  pendingSmbFolder = it
+                  localNetworkPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+                } else {
+                  viewModel.openSavedFolder(it)
+                }
               },
             )
             SavedFoldersMenu(
@@ -323,7 +489,17 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
               },
               onSelect = {
                 showBookmarks = false
-                viewModel.openSavedFolder(it)
+                if (
+                  SmbDocumentUri.isSmb(it.uri) &&
+                    Build.VERSION.SDK_INT >= 37 &&
+                    ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) !=
+                      PackageManager.PERMISSION_GRANTED
+                ) {
+                  pendingSmbFolder = it
+                  localNetworkPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+                } else {
+                  viewModel.openSavedFolder(it)
+                }
               },
             )
             IconButton(
@@ -338,14 +514,18 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
                 contentDescription = stringResource(R.string.nav_open_document_folder),
               )
             }
-            IconButton(onClick = { showSmbConnections = true }) {
+            IconButton(onClick = openSmbConnections) {
               Icon(
                 Icons.Outlined.Storage,
                 contentDescription = stringResource(R.string.nav_smb_folder),
               )
             }
+            IconButton(onClick = { showOffline = true }) {
+              Icon(Icons.Outlined.OfflinePin, stringResource(R.string.offline_library))
+            }
             IconButton(onClick = { showSettings = true }) {
               Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_title))
+            }
             }
           },
         )
@@ -355,12 +535,14 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
         layout = layout,
         uiState = uiState,
         headingRequest = headingRequest,
+        readerActions = readerActions,
         onSelectHeading = { item ->
-          headingRequest = HeadingRequest(item.headingIndex, System.nanoTime())
+          headingRequest = HeadingRequest(item.id, System.nanoTime())
           showTocSheet = false
         },
         onSelectDocument = viewModel::selectDocument,
         onRefresh = viewModel::refreshFolder,
+        onSearchFolder = { showFolderSearch = true },
         onToggleBookmark = viewModel::toggleBookmark,
         onGoBack = viewModel::goBack,
         onGoForward = viewModel::goForward,
@@ -381,6 +563,8 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
             }
         },
         onOpenDocumentExternal = openDocumentExternally,
+        onDownloadDocument = { if (!offlineState.busy) downloadRequest = it else showOffline = true },
+        onKeepOffline = { if (!offlineState.busy) offlineRequest = viewModel.offlineRequest(it) else showOffline = true },
         edgePanel = edgePanel,
         onDismissEdgePanel = { edgePanel = null },
         onToggleFocus = {
@@ -402,8 +586,9 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
       ModalBottomSheet(onDismissRequest = { showTocSheet = false }) {
         TocPanel(
           items = uiState.toc,
+          currentId = uiState.currentHeading,
           onSelect = { item ->
-            headingRequest = HeadingRequest(item.headingIndex, System.nanoTime())
+            headingRequest = HeadingRequest(item.id, System.nanoTime())
             showTocSheet = false
           },
           modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 620.dp),
@@ -419,6 +604,47 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
       )
     }
 
+    if (showReadingBookmarks) {
+      ModalBottomSheet(onDismissRequest = { showReadingBookmarks = false }) {
+        Text(stringResource(R.string.reader_document_bookmarks), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 500.dp)) {
+          items(uiState.readingBookmarks) { bookmark ->
+            Column(Modifier.fillMaxWidth().clickable { showReadingBookmarks = false; viewModel.openReadingBookmark(bookmark) }.padding(16.dp)) {
+              Text(bookmark.title, style = MaterialTheme.typography.bodyLarge)
+              Text(bookmark.path, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+          }
+          if (uiState.readingBookmarks.isEmpty()) item { Text(stringResource(R.string.nav_bookmarks_empty), Modifier.padding(16.dp)) }
+        }
+      }
+    }
+    if (showFolderSearch) {
+      ModalBottomSheet(onDismissRequest = { showFolderSearch = false; viewModel.cancelFolderSearch() }) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+          Text(stringResource(R.string.reader_search_contents), style = MaterialTheme.typography.titleMedium)
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(folderQuery, { folderQuery = it.take(200) }, Modifier.weight(1f), singleLine = true,
+              label = { Text(stringResource(R.string.reader_search_hint)) })
+            TextButton(onClick = { viewModel.searchFolder(folderQuery) }, enabled = folderQuery.isNotBlank() && !uiState.searchRunning) {
+              Text(stringResource(R.string.reader_search_contents))
+            }
+          }
+          if (uiState.searchRunning) CircularProgressIndicator(Modifier.padding(12.dp))
+          else Text(stringResource(R.string.reader_search_results, uiState.searchResults.size, uiState.searchSkipped), Modifier.padding(vertical = 8.dp))
+          if (uiState.searchLimited) Text(stringResource(R.string.reader_search_limited))
+          if (!uiState.searchRunning && uiState.searchResults.isEmpty()) Text(stringResource(R.string.reader_no_results))
+          LazyColumn(Modifier.fillMaxWidth().heightIn(max = 450.dp)) {
+            items(uiState.searchResults) { result ->
+              Column(Modifier.fillMaxWidth().clickable { showFolderSearch = false; viewModel.openSearchResult(result, uiState.searchQuery) }.padding(vertical = 10.dp)) {
+                Text("${result.document.relativePath}:${result.line}", color = MaterialTheme.colorScheme.primary)
+                Text(result.preview, maxLines = 3, overflow = TextOverflow.Ellipsis)
+              }
+            }
+          }
+        }
+      }
+    }
+
     if (showSettings) {
       ViewerSettingsDialog(
         language = appLanguage,
@@ -431,6 +657,7 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
           }
         },
         onSettingChanged = viewModel::updateSetting,
+        onScreenAwakeModeChanged = viewModel::updateScreenAwakeMode,
         onGestureBindingChanged = viewModel::bindGesture,
         onResetGestureBindings = viewModel::resetGestureBindings,
         onDismiss = { showSettings = false },
@@ -439,11 +666,101 @@ fun MarkdownViewerApp(viewModel: MarkdownViewerViewModel = viewModel()) {
 
     if (showSmbConnections) {
       SmbConnectionsDialog(
-        connections = uiState.smbConnections,
-        onConnect = viewModel::openSmbConnection,
-        onDelete = viewModel::deleteSmbConnection,
+        profiles = uiState.smbProfiles,
+        locations = uiState.smbLocations,
+        isConnecting = uiState.isTreeLoading,
+        lastOpenedLocationId = uiState.lastOpenedSmbLocationId,
+        openGeneration = uiState.smbOpenGeneration,
+        onOpenLocation = { locationId -> viewModel.openSmbLocation(locationId) },
+        onSaveAndOpen = { profile, location -> viewModel.openSmbLocation(profile, location) },
+        onSaveProfile = viewModel::saveSmbProfile,
+        onDeleteProfile = viewModel::deleteSmbProfile,
+        onDeleteLocation = viewModel::deleteSmbLocation,
+        onKeepOffline = { locationId ->
+          showSmbConnections = false
+          if (!offlineState.busy) offlineRequest = viewModel.offlineRequest(locationId) else showOffline = true
+        },
+        onForgetPassword = viewModel::forgetSmbPassword,
+        onListShares = viewModel::listSmbShares,
+        onListDirectories = viewModel::listSmbDirectories,
         onDismiss = { showSmbConnections = false },
       )
+    }
+    offlineRequest?.let { request ->
+      OfflineFolderDialog(request, viewModel::inspectOfflineFolder,
+        onSave = { includeVideos ->
+          requestTransferNotifications()
+          viewModel.keepOffline(request, includeVideos)
+          offlineRequest = null
+          showOffline = true
+        }, onDismiss = { offlineRequest = null })
+    }
+    downloadRequest?.let { document ->
+      DownloadFileDialog(document,
+        onSave = {
+          pendingDownload = Bundle().apply {
+            putString("uri", document.uri); putString("name", document.name)
+            putString("path", document.relativePath); putString("kind", document.kind.name)
+            putLong("size", document.sizeBytes); putLong("modified", document.lastModified)
+          }
+          downloadRequest = null
+          saveDocument.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(viewModel.resourceMimeType(document.uri)).putExtra(Intent.EXTRA_TITLE, document.name)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
+        },
+        onKeepFolder = {
+          // Keep the opened root, so ../images and sibling HTML assets stay inside the snapshot.
+          downloadRequest = null
+          uiState.root?.let { offlineRequest = viewModel.offlineRequest(it) }
+        }, onDismiss = { downloadRequest = null })
+    }
+    if (showOffline) {
+      OfflineLibraryDialog(offlineState,
+        onOpen = { viewModel.openOfflineFolder(it.id); showOffline = false },
+        onSync = { record, force -> requestTransferNotifications(); viewModel.syncOffline(record, force) },
+        onRemove = viewModel::removeOffline, onCancel = { viewModel.offlineTransfers.cancel() },
+        onDismiss = { showOffline = false })
+    }
+  }
+}
+
+@Composable
+private fun CompactFileActions(
+  uiState: ViewerUiState,
+  onFile: () -> Unit, onDocumentBookmarks: () -> Unit,
+  onLocal: () -> Unit, onSmb: () -> Unit, onOffline: () -> Unit, onSettings: () -> Unit,
+  onFocus: () -> Unit, onWidth: () -> Unit, onSaved: (FolderReference) -> Unit,
+) {
+  var menu by remember { mutableStateOf(false) }
+  IconButton(onClick = onLocal) { Icon(Icons.Outlined.FolderOpen, stringResource(R.string.nav_open_document_folder)) }
+  IconButton(onClick = onSmb) { Icon(Icons.Outlined.Storage, stringResource(R.string.nav_smb_folder)) }
+  IconButton(onClick = onOffline) { Icon(Icons.Outlined.OfflinePin, stringResource(R.string.offline_library)) }
+  Box {
+    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.offline_more)) }
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+      DropdownMenuItem(text = { Text(stringResource(R.string.reader_open_file)) }, onClick = { menu = false; onFile() })
+      DropdownMenuItem(text = { Text(stringResource(R.string.reader_document_bookmarks)) }, onClick = { menu = false; onDocumentBookmarks() })
+      DropdownMenuItem(text = { Text(stringResource(R.string.settings_title)) }, onClick = { menu = false; onSettings() })
+      if (uiState.activeDocument != null) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.nav_focus_mode)) }, onClick = { menu = false; onFocus() })
+      }
+      if (uiState.activeDocument?.kind == DocumentKind.Markdown) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.nav_content_width)) }, onClick = { menu = false; onWidth() })
+      }
+      if (uiState.bookmarks.isNotEmpty()) {
+        HorizontalDivider()
+        Text(stringResource(R.string.nav_bookmarks), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
+        uiState.bookmarks.forEach { folder ->
+          DropdownMenuItem(text = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { menu = false; onSaved(folder) })
+        }
+      }
+      if (uiState.recentFolders.isNotEmpty()) {
+        HorizontalDivider()
+        Text(stringResource(R.string.nav_recent_folders), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
+        uiState.recentFolders.forEach { folder ->
+          DropdownMenuItem(text = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { menu = false; onSaved(folder) })
+        }
+      }
     }
   }
 }
@@ -453,9 +770,11 @@ private fun AdaptiveWorkspace(
   layout: WindowLayout,
   uiState: ViewerUiState,
   headingRequest: HeadingRequest?,
+  readerActions: ReaderBridgeActions,
   onSelectHeading: (TocItem) -> Unit,
   onSelectDocument: (DocumentNode) -> Unit,
   onRefresh: () -> Unit,
+  onSearchFolder: () -> Unit,
   onToggleBookmark: () -> Unit,
   onGoBack: () -> Unit,
   onGoForward: () -> Unit,
@@ -469,6 +788,8 @@ private fun AdaptiveWorkspace(
   onNavigate: (String, String) -> Unit,
   onOpenExternal: (String) -> Unit,
   onOpenDocumentExternal: (DocumentNode) -> Unit,
+  onDownloadDocument: (DocumentNode) -> Unit,
+  onKeepOffline: (DocumentNode) -> Unit,
   edgePanel: EdgePanel?,
   onDismissEdgePanel: () -> Unit,
   onToggleFocus: () -> Unit,
@@ -489,7 +810,9 @@ private fun AdaptiveWorkspace(
       isBookmarked = bookmarked,
       onSelect = onSelectDocument,
       onRefresh = onRefresh,
+      onSearchFolder = onSearchFolder,
       onToggleBookmark = onToggleBookmark,
+      onKeepOffline = onKeepOffline,
       modifier = panelModifier,
     )
   }
@@ -504,6 +827,8 @@ private fun AdaptiveWorkspace(
       canGoForward = uiState.canGoForward,
       showTocAction = showTocAction,
       headingRequest = headingRequest,
+      fragment = uiState.fragment, navigationId = uiState.navigationId,
+      readerOptions = uiState.readerOptions, readerActions = readerActions, findQuery = uiState.findQuery,
       initialViewState = uiState.viewState,
       settings = uiState.settings,
       focusMode = uiState.isFocusMode,
@@ -523,6 +848,7 @@ private fun AdaptiveWorkspace(
       onNavigate = onNavigate,
       onOpenExternal = onOpenExternal,
       onOpenDocumentExternal = onOpenDocumentExternal,
+      onDownloadDocument = onDownloadDocument,
       modifier = panelModifier,
     )
   }
@@ -556,6 +882,7 @@ private fun AdaptiveWorkspace(
               VerticalDivider()
               TocPanel(
                 items = uiState.toc,
+          currentId = uiState.currentHeading,
                 onSelect = onSelectHeading,
                 modifier = Modifier.width(280.dp).fillMaxHeight(),
               )
@@ -604,7 +931,9 @@ private fun AdaptiveWorkspace(
             if (!node.isFolder) onDismissEdgePanel()
           },
           onRefresh = onRefresh,
+      onSearchFolder = onSearchFolder,
           onToggleBookmark = onToggleBookmark,
+          onKeepOffline = onKeepOffline,
           modifier = Modifier.fillMaxSize(),
         )
       }
@@ -633,6 +962,7 @@ private fun AdaptiveWorkspace(
         if (uiState.activeDocument?.kind == DocumentKind.Markdown) {
           TocPanel(
             items = uiState.toc,
+          currentId = uiState.currentHeading,
             onSelect = { item ->
               onSelectHeading(item)
               onDismissEdgePanel()
@@ -975,6 +1305,8 @@ private tailrec fun Context.findActivity(): Activity? =
     is ContextWrapper -> baseContext.findActivity()
     else -> null
   }
+
+private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
 @Composable
 private fun SavedFoldersMenu(

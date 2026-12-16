@@ -32,7 +32,7 @@ class SafDocumentRepository(private val context: Context) {
 
   fun releasePermissionsExcept(keptUris: Set<String>) {
     resolver.persistedUriPermissions
-      .filter { it.isReadPermission && it.uri.toString() !in keptUris }
+      .filter { it.isReadPermission && android.provider.DocumentsContract.isTreeUri(it.uri) && it.uri.toString() !in keptUris }
       .forEach { permission ->
         runCatching {
           resolver.releasePersistableUriPermission(
@@ -55,25 +55,30 @@ class SafDocumentRepository(private val context: Context) {
         ?: error(context.localizedString(R.string.error_selected_folder_read))
     }
 
-  suspend fun readMarkdown(uri: String): String =
+  suspend fun readMarkdown(uri: String, encoding: String = "auto"): String =
     withContext(Dispatchers.IO) {
       val parsed = uri.toUri()
-      resolver.openInputStream(parsed)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-        val result = StringBuilder()
-        val buffer = CharArray(DEFAULT_BUFFER_SIZE)
-        var total = 0
-        while (true) {
-          val read = reader.read(buffer)
-          if (read < 0) break
-          total += read
-          if (total > MAX_MARKDOWN_CHARS) {
-            error(context.localizedString(R.string.error_markdown_too_large))
-          }
-          result.append(buffer, 0, read)
-        }
-        result.toString()
-      } ?: error(context.localizedString(R.string.error_document_read))
+      resolver.openInputStream(parsed)?.use { MarkdownTextDecoder.read(it, encoding) }
+        ?: error(context.localizedString(R.string.error_document_read))
     }
+
+  suspend fun singleDocument(uri: Uri): DocumentNode = withContext(Dispatchers.IO) {
+    require(uri.scheme == "content") { context.localizedString(R.string.error_document_read) }
+    val file = DocumentFile.fromSingleUri(context, uri)
+    val name = file?.name ?: context.localizedString(R.string.document_unnamed)
+    val kind = documentKind(name) ?: when (resolver.getType(uri)) {
+      "text/plain", "text/markdown", "text/x-markdown" -> DocumentKind.Markdown
+      "application/pdf" -> DocumentKind.Pdf
+      else -> error(context.localizedString(R.string.error_document_read))
+    }
+    require(kind != DocumentKind.Resource) { context.localizedString(R.string.error_document_read) }
+    DocumentNode(uri.toString(), name, name, kind, file?.length()?.coerceAtLeast(0) ?: 0, lastModified = file?.lastModified() ?: 0)
+  }
+
+  suspend fun documentStamp(uri: String): Pair<Long, Long>? = withContext(Dispatchers.IO) {
+    val file = DocumentFile.fromSingleUri(context, uri.toUri()) ?: return@withContext null
+    if (!file.exists()) null else file.length() to file.lastModified()
+  }
 
   suspend fun validateOfficePackage(uri: String, kind: DocumentKind) {
     withContext(Dispatchers.IO) {
@@ -141,6 +146,7 @@ class SafDocumentRepository(private val context: Context) {
       relativePath = relativePath,
       kind = kind,
       sizeBytes = file.length().coerceAtLeast(0),
+      lastModified = file.lastModified().coerceAtLeast(0),
     )
   }
 
@@ -154,18 +160,17 @@ class SafDocumentRepository(private val context: Context) {
   }
 
   companion object {
-    private const val MAX_MARKDOWN_CHARS = 12 * 1024 * 1024
 
     fun documentKind(name: String): DocumentKind? =
       when (name.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.ROOT)) {
-        "md" -> DocumentKind.Markdown
-        "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp" -> DocumentKind.Image
+        "md", "markdown", "mdown" -> DocumentKind.Markdown
+        "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico" -> DocumentKind.Image
         "pdf" -> DocumentKind.Pdf
         "mp4", "m4v", "webm", "mkv", "mov" -> DocumentKind.Video
         "doc", "docx" -> DocumentKind.Word
         "ppt", "pptx" -> DocumentKind.Presentation
-        "html", "htm" -> DocumentKind.Html
-        "css", "js", "json", "xml", "woff", "woff2", "ttf", "otf", "eot", "ico", "vtt", "srt" ->
+        "html", "htm", "xhtml" -> DocumentKind.Html
+        "css", "js", "json", "xml", "woff", "woff2", "ttf", "otf", "eot", "vtt", "srt" ->
           DocumentKind.Resource
         else -> null
       }
@@ -176,10 +181,12 @@ class SafDocumentRepository(private val context: Context) {
       if (SCHEME_REGEX.containsMatchIn(trimmed) || trimmed.startsWith("//")) return null
 
       val withoutSuffix = trimmed.substringBefore('#').substringBefore('?')
+      if (withoutSuffix.isEmpty()) return activePath
       val decoded =
-        runCatching { URLDecoder.decode(withoutSuffix.replace("+", "%2B"), Charsets.UTF_8.name()) }
+        runCatching { URLDecoder.decode(withoutSuffix.replace(Regex("%(?![0-9A-Fa-f]{2})"), "%25").replace("+", "%2B"), Charsets.UTF_8.name()) }
           .getOrNull() ?: return null
       val normalizedSlashes = decoded.replace('\\', '/')
+      if (normalizedSlashes.any { it.code < 32 || it.code == 127 } || normalizedSlashes.startsWith("//") || SCHEME_REGEX.containsMatchIn(normalizedSlashes)) return null
       val base =
         if (normalizedSlashes.startsWith('/')) {
           emptyList()
@@ -201,13 +208,14 @@ class SafDocumentRepository(private val context: Context) {
 
     fun mimeTypeFromName(name: String): String =
       when (name.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.ROOT)) {
-        "md" -> "text/markdown"
+        "md", "markdown", "mdown" -> "text/markdown"
         "png" -> "image/png"
         "jpg", "jpeg" -> "image/jpeg"
         "gif" -> "image/gif"
         "webp" -> "image/webp"
         "svg" -> "image/svg+xml"
         "bmp" -> "image/bmp"
+        "avif" -> "image/avif"
         "pdf" -> "application/pdf"
         "mp4", "m4v" -> "video/mp4"
         "webm" -> "video/webm"
@@ -217,7 +225,7 @@ class SafDocumentRepository(private val context: Context) {
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "ppt" -> "application/vnd.ms-powerpoint"
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        "html", "htm" -> "text/html"
+        "html", "htm", "xhtml" -> "text/html"
         "css" -> "text/css"
         "js" -> "text/javascript"
         "json" -> "application/json"

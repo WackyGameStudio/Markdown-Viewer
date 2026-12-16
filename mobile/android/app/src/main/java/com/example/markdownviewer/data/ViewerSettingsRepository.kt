@@ -12,12 +12,15 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.markdownviewer.model.GestureBindings
 import com.example.markdownviewer.model.GestureTrigger
 import com.example.markdownviewer.model.ViewerAction
+import com.example.markdownviewer.model.ScreenAwakeMode
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 data class ViewerSettings(
+  val penRemoteScrolling: Boolean = true,
+  val screenAwakeMode: ScreenAwakeMode = ScreenAwakeMode.System,
   val gestureBindings: GestureBindings = GestureBindings.Default,
   val pinchZoomMarkdown: Boolean = false,
   val pinchZoomImage: Boolean = true,
@@ -35,6 +38,7 @@ data class ViewerSettings(
 )
 
 enum class ViewerSettingKey {
+  PenRemoteScrolling,
   PinchZoomMarkdown,
   PinchZoomImage,
   PinchZoomPdf,
@@ -67,6 +71,10 @@ class ViewerSettingsRepository(context: Context) {
     dataStore.edit { preferences -> preferences[key.preferenceKey] = enabled }
   }
 
+  suspend fun setScreenAwakeMode(mode: ScreenAwakeMode) {
+    dataStore.edit { it[Keys.screenAwakeMode] = mode.storageValue }
+  }
+
   suspend fun bindGesture(action: ViewerAction, trigger: GestureTrigger) {
     dataStore.edit { preferences ->
       writeBindings(preferences, readBindings(preferences).rebind(action, trigger))
@@ -79,6 +87,8 @@ class ViewerSettingsRepository(context: Context) {
 
   private fun readSettings(preferences: Preferences): ViewerSettings =
     ViewerSettings(
+      penRemoteScrolling = preferences[Keys.penRemoteScrolling] ?: true,
+      screenAwakeMode = ScreenAwakeMode.fromStorageValue(preferences[Keys.screenAwakeMode]),
       gestureBindings = readBindings(preferences),
       pinchZoomMarkdown = preferences[Keys.pinchZoomMarkdown] ?: false,
       pinchZoomImage = preferences[Keys.pinchZoomImage] ?: true,
@@ -95,7 +105,7 @@ class ViewerSettingsRepository(context: Context) {
       videoKeepScreenOn = preferences[Keys.videoKeepScreenOn] ?: true,
     )
 
-  private fun readBindings(preferences: Preferences): GestureBindings {
+  internal fun readBindings(preferences: Preferences): GestureBindings {
     val storedFocus = GestureTrigger.fromStorageValue(preferences[Keys.bindToggleFocus])
     val hasLegacyFocusSetting =
       preferences[Keys.legacyTripleTapFocus] != null ||
@@ -126,6 +136,8 @@ class ViewerSettingsRepository(context: Context) {
         toggleDetails = details,
         toggleControls = controls,
         openExternalApp = external,
+        goBack = GestureTrigger.fromStorageValue(preferences[Keys.bindGoBack]) ?: GestureTrigger.DoubleTapLeftTop,
+        goForward = GestureTrigger.fromStorageValue(preferences[Keys.bindGoForward]) ?: GestureTrigger.DoubleTapRightTop,
       )
     )
   }
@@ -136,11 +148,14 @@ class ViewerSettingsRepository(context: Context) {
     preferences[Keys.bindToggleDetails] = bindings.toggleDetails.storageValue
     preferences[Keys.bindToggleControls] = bindings.toggleControls.storageValue
     preferences[Keys.bindOpenExternal] = bindings.openExternalApp.storageValue
+    preferences[Keys.bindGoBack] = bindings.goBack.storageValue
+    preferences[Keys.bindGoForward] = bindings.goForward.storageValue
   }
 
   private val ViewerSettingKey.preferenceKey: Preferences.Key<Boolean>
     get() =
       when (this) {
+        ViewerSettingKey.PenRemoteScrolling -> Keys.penRemoteScrolling
         ViewerSettingKey.PinchZoomMarkdown -> Keys.pinchZoomMarkdown
         ViewerSettingKey.PinchZoomImage -> Keys.pinchZoomImage
         ViewerSettingKey.PinchZoomPdf -> Keys.pinchZoomPdf
@@ -157,11 +172,15 @@ class ViewerSettingsRepository(context: Context) {
       }
 
   private object Keys {
+    val penRemoteScrolling = booleanPreferencesKey("pen_remote_scrolling")
+    val screenAwakeMode = stringPreferencesKey("screen_awake_mode")
     val bindToggleFocus = stringPreferencesKey("binding_toggle_focus")
     val bindToggleExplorer = stringPreferencesKey("binding_toggle_explorer")
     val bindToggleDetails = stringPreferencesKey("binding_toggle_details")
     val bindToggleControls = stringPreferencesKey("binding_toggle_controls")
     val bindOpenExternal = stringPreferencesKey("binding_open_external")
+    val bindGoBack = stringPreferencesKey("binding_go_back")
+    val bindGoForward = stringPreferencesKey("binding_go_forward")
 
     val legacyThreeFingerTapFocus = booleanPreferencesKey("gesture_three_finger_focus")
     val legacyTripleTapFocus = booleanPreferencesKey("gesture_triple_tap_focus")

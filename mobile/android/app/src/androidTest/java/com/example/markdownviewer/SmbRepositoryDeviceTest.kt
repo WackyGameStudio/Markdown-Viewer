@@ -17,6 +17,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SmbRepositoryDeviceTest {
   @Test
+  fun savedServerDiscoversItsShare() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val saved = SmbConnectionPreferences(context).snapshot()
+    val profile = saved.profiles.firstOrNull()
+    val location = saved.locations.firstOrNull { it.serverProfileId == profile?.id }
+    assumeNotNull(profile, location)
+
+    val shares = SmbDocumentRepository(context).listShares(requireNotNull(profile))
+
+    assertTrue(
+      "The SMB server connected but did not report the saved share.",
+      shares.any { it.name.equals(requireNotNull(location).share, ignoreCase = true) },
+    )
+  }
+
+  @Test
   fun savedConnectionListsSupportedDocuments() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val connection = SmbConnectionPreferences(context).connections().firstOrNull()

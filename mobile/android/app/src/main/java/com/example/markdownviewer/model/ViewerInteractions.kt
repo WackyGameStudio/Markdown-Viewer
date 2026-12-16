@@ -7,7 +7,16 @@ enum class GestureTrigger(val storageValue: String) {
   EdgeLeftIn("edge_left_in"),
   EdgeRightIn("edge_right_in"),
   EdgeTopIn("edge_top_in"),
+  DoubleTapLeftTop("double_tap_left_top"),
+  DoubleTapLeftMiddle("double_tap_left_middle"),
+  DoubleTapLeftBottom("double_tap_left_bottom"),
+  DoubleTapRightTop("double_tap_right_top"),
+  DoubleTapRightMiddle("double_tap_right_middle"),
+  DoubleTapRightBottom("double_tap_right_bottom"),
   ;
+
+  val isZoneTap: Boolean get() = storageValue.startsWith("double_tap_")
+  val bridgeValue: String get() = storageValue.replace('_', '-')
 
   companion object {
     fun fromStorageValue(value: String?): GestureTrigger? =
@@ -21,6 +30,8 @@ enum class ViewerAction {
   ToggleDetails,
   ToggleControls,
   OpenExternalApp,
+  GoBack,
+  GoForward,
 }
 
 data class GestureBindings(
@@ -29,6 +40,8 @@ data class GestureBindings(
   val toggleDetails: GestureTrigger = GestureTrigger.EdgeRightIn,
   val toggleControls: GestureTrigger = GestureTrigger.EdgeTopIn,
   val openExternalApp: GestureTrigger = GestureTrigger.None,
+  val goBack: GestureTrigger = GestureTrigger.DoubleTapLeftTop,
+  val goForward: GestureTrigger = GestureTrigger.DoubleTapRightTop,
 ) {
   operator fun get(action: ViewerAction): GestureTrigger =
     when (action) {
@@ -37,6 +50,8 @@ data class GestureBindings(
       ViewerAction.ToggleDetails -> toggleDetails
       ViewerAction.ToggleControls -> toggleControls
       ViewerAction.OpenExternalApp -> openExternalApp
+      ViewerAction.GoBack -> goBack
+      ViewerAction.GoForward -> goForward
     }
 
   fun actionFor(trigger: GestureTrigger): ViewerAction? =
@@ -64,6 +79,8 @@ data class GestureBindings(
       ViewerAction.ToggleDetails -> copy(toggleDetails = trigger)
       ViewerAction.ToggleControls -> copy(toggleControls = trigger)
       ViewerAction.OpenExternalApp -> copy(openExternalApp = trigger)
+      ViewerAction.GoBack -> copy(goBack = trigger)
+      ViewerAction.GoForward -> copy(goForward = trigger)
     }
 
   companion object {
@@ -76,6 +93,8 @@ data class GestureBindings(
         toggleDetails = GestureTrigger.None,
         toggleControls = GestureTrigger.None,
         openExternalApp = GestureTrigger.None,
+        goBack = GestureTrigger.None,
+        goForward = GestureTrigger.None,
       )
       ViewerAction.entries.forEach { action -> result = result.rebind(action, bindings[action]) }
       return result

@@ -11,12 +11,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import mermaid from 'mermaid';
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import MarkdownReader from './MarkdownReader';
+
 import { Document, Page, pdfjs } from 'react-pdf';
-import rehypeHighlight from 'rehype-highlight';
-import rehypeSlug from 'rehype-slug';
-import remarkGfm from 'remark-gfm';
+
+
+
 import {
   openDocument,
   openExternal,
@@ -48,7 +48,7 @@ const pdfOptions = {
 
 type PdfViewState = { page: number; zoom: number; rotation: number };
 const pdfViewStates = new Map<string, PdfViewState>();
-const MarkdownLinkContext = createContext(false);
+
 const ViewerLanguageContext = createContext<ViewerLanguage>('ko');
 
 function useViewerStrings(): ViewerStrings {
@@ -59,16 +59,17 @@ export function Viewer() {
   const payload = useViewerPayload();
   const strings = viewerStrings[payload.language];
   const rootRef = useRef<HTMLElement>(null);
-  useViewerGestures(rootRef, payload.gestures);
+  useViewerGestures(rootRef, payload.gestures, `${payload.activePath}:${payload.navigationId ?? 0}`);
   const style = { '--content-width': `${payload.contentWidth}px` } as CSSProperties;
 
   return (
     <ViewerLanguageContext.Provider value={payload.language}>
-      <main className={payload.focusMode ? 'viewer-root focus-mode' : 'viewer-root'} ref={rootRef} style={style}>
+      <main className={payload.focusMode ? 'viewer-root focus-mode' : 'viewer-root'} ref={rootRef} style={style}
+        data-active-path={payload.activePath} data-navigation-id={payload.navigationId ?? 0}>
         {payload.kind === 'empty' && <Status message={strings.selectDocument} />}
-        {payload.kind === 'markdown' && <MarkdownViewer key={payload.activePath} payload={payload} />}
+        {payload.kind === 'markdown' && <MarkdownViewer key={`${payload.activePath}:${payload.navigationId || 0}`} payload={payload} />}
         {payload.kind === 'image' && <ImageViewer key={payload.activePath} payload={payload} />}
-        {payload.kind === 'pdf' && <PdfViewer key={payload.activePath} payload={payload} />}
+        {payload.kind === 'pdf' && <PdfViewer key={`${payload.activePath}:${payload.navigationId || 0}`} payload={payload} />}
         {payload.kind === 'word' && <WordViewer key={payload.activePath} payload={payload} />}
         {payload.kind === 'presentation' && (
           <PresentationViewer key={payload.activePath} payload={payload} />
@@ -80,194 +81,11 @@ export function Viewer() {
 
 function MarkdownViewer({ payload }: { payload: ViewerPayload }) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const restoredScrollTop =
-    payload.viewState?.kind === 'markdown' && Number.isFinite(payload.viewState.scrollTop)
-      ? Math.max(0, payload.viewState.scrollTop)
-      : 0;
-  const restoredFontScale =
-    payload.viewState?.kind === 'markdown' && Number.isFinite(payload.viewState.fontScale)
-      ? clamp(payload.viewState.fontScale ?? 1, 0.75, 2)
-      : 1;
-  const [fontScale, setFontScale] = useState(restoredFontScale);
-  const currentFontScale = useRef(fontScale);
-  currentFontScale.current = fontScale;
-
-  usePinchZoom(scrollRef, payload.gestures.pinchZoom, (factor) => {
-    setFontScale((value) => clamp(Math.round(value * factor * 100) / 100, 0.75, 2));
-  });
-
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return undefined;
-    let saveTimer: number | undefined;
-    const save = () => {
-      saveTimer = undefined;
-      saveViewState(payload.activePath, {
-        kind: 'markdown',
-        scrollTop: element.scrollTop,
-        fontScale: currentFontScale.current,
-      });
-    };
-    const scheduleSave = () => {
-      if (saveTimer !== undefined) window.clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(save, 150);
-    };
-    const restoreFrame = window.requestAnimationFrame(() => {
-      element.scrollTop = Math.min(restoredScrollTop, Math.max(0, element.scrollHeight - element.clientHeight));
-    });
-    element.addEventListener('scroll', scheduleSave, { passive: true });
-    return () => {
-      window.cancelAnimationFrame(restoreFrame);
-      if (saveTimer !== undefined) window.clearTimeout(saveTimer);
-      element.removeEventListener('scroll', scheduleSave);
-      save();
-    };
-  }, [payload.activePath, restoredScrollTop]);
-
-  useEffect(() => {
-    saveViewState(payload.activePath, {
-      kind: 'markdown',
-      scrollTop: scrollRef.current?.scrollTop ?? restoredScrollTop,
-      fontScale,
-    });
-  }, [fontScale, payload.activePath, restoredScrollTop]);
-
-  return (
-    <div className="markdown-scroll" ref={scrollRef}>
-      <article className="markdown-body" style={{ fontSize: `${16 * fontScale}px` }}>
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeSlug, rehypeHighlight]}
-          urlTransform={(url, key) => {
-            if (key === 'src' || (key === 'href' && documentKindFromReference(url))) return url;
-            return defaultUrlTransform(url);
-          }}
-          components={{
-            img: ({ src = '', alt = '' }) => (
-              <MarkdownImage
-                src={src}
-                alt={alt}
-                activePath={payload.activePath}
-                onOpen={(imageSrc, imageAlt) => setLightbox({ src: imageSrc, alt: imageAlt })}
-              />
-            ),
-            code: ({ inline, className, children, ...props }: any) => {
-              const language = /language-(\w+)/.exec(className ?? '')?.[1] ?? '';
-              if (!inline && language.toLowerCase() === 'mermaid') {
-                return <MermaidDiagram chart={String(children).replace(/\n$/, '')} dark={payload.dark} />;
-              }
-              return (
-                <code className={className} {...props}>
-                  {children}
-                </code>
-              );
-            },
-            a: ({ href = '', children, ...props }) => {
-              const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-                if (href.startsWith('#')) return;
-                event.preventDefault();
-                if (isExternalReference(href)) {
-                  openExternal(href.startsWith('//') ? `https:${href}` : href);
-                } else if (documentKindFromReference(href)) {
-                  openDocument(payload.activePath, href);
-                }
-              };
-              return (
-                <a {...props} href={href} onClick={handleClick}>
-                  <MarkdownLinkContext.Provider value>{children}</MarkdownLinkContext.Provider>
-                </a>
-              );
-            },
-          }}
-        >
-          {payload.content}
-        </ReactMarkdown>
-      </article>
-      {lightbox && (
-        <Lightbox src={lightbox.src} alt={lightbox.alt} onClose={() => setLightbox(null)} />
-      )}
-    </div>
-  );
+  return <>
+    <MarkdownReader payload={payload} onOpenLightbox={(src, alt) => setLightbox({ src, alt })} />
+    {lightbox && <Lightbox src={lightbox.src} alt={lightbox.alt} onClose={() => setLightbox(null)} />}
+  </>;
 }
-
-function MarkdownImage({
-  src,
-  alt,
-  activePath,
-  onOpen,
-}: {
-  src: string;
-  alt: string;
-  activePath: string;
-  onOpen: (src: string, alt: string) => void;
-}) {
-  const strings = useViewerStrings();
-  const insideLink = useContext(MarkdownLinkContext);
-  const [failed, setFailed] = useState(false);
-  const resolved = useMemo(
-    () => (isDirectImageSource(src) ? src : resolveResource(activePath, src)),
-    [activePath, src],
-  );
-
-  useEffect(() => setFailed(false), [resolved]);
-
-  if (!resolved || failed) {
-    return <span className="image-error">{strings.imageLoadError}: {alt || src}</span>;
-  }
-
-  return (
-    <img
-      src={resolved}
-      alt={alt}
-      loading="lazy"
-      className={insideLink ? 'markdown-image linked' : 'markdown-image'}
-      onError={() => setFailed(true)}
-      onClick={() => {
-        if (!insideLink) onOpen(resolved, alt);
-      }}
-    />
-  );
-}
-
-function MermaidDiagram({ chart, dark }: { chart: string; dark: boolean }) {
-  const strings = useViewerStrings();
-  const [svg, setSvg] = useState('');
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    if (chart.length > 200_000) {
-      setError(strings.diagramTooLarge);
-      return undefined;
-    }
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      theme: dark ? 'dark' : 'default',
-      suppressErrorRendering: true,
-    });
-    const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    setSvg('');
-    setError('');
-    mermaid
-      .render(id, chart)
-      .then((result) => {
-        if (!cancelled) setSvg(result.svg);
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [chart, dark, strings.diagramTooLarge]);
-
-  if (error) return <pre className="mermaid-error">{strings.mermaidError}: {error}</pre>;
-  if (!svg) return <Status message={strings.renderingDiagram} compact />;
-  return <div className="mermaid-diagram" dangerouslySetInnerHTML={{ __html: svg }} />;
-}
-
 function ImageViewer({ payload }: { payload: ViewerPayload }) {
   const strings = useViewerStrings();
   const restored = imageStateFor(payload);
@@ -800,8 +618,9 @@ function pdfStateFor(payload: ViewerPayload): PdfViewState {
     payload.viewState?.kind === 'pdf'
       ? payload.viewState
       : pdfViewStates.get(payload.activePath) ?? { page: 1, zoom: 1, rotation: 0 };
+  const requestedPage = Number(new URLSearchParams(payload.fragment || '').get('page'));
   return {
-    page: Math.max(1, Math.floor(Number.isFinite(state.page) ? state.page : 1)),
+    page: requestedPage > 0 && Number.isFinite(requestedPage) ? Math.floor(requestedPage) : Math.max(1, Math.floor(Number.isFinite(state.page) ? state.page : 1)),
     zoom: clamp(Number.isFinite(state.zoom) ? state.zoom : 1, 0.5, 2.5),
     rotation: normalizeRotation(state.rotation),
   };

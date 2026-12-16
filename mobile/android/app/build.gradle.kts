@@ -13,6 +13,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -75,6 +76,12 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.ui.compose)
   implementation(libs.smbj)
+  implementation(libs.smbj.rpc) {
+    exclude(group = "com.hierynomus", module = "smbj")
+    exclude(group = "com.google.guava", module = "guava")
+  }
+  implementation(libs.guava.android)
+  implementation(libs.listenablefuture.empty)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Instrumented tests

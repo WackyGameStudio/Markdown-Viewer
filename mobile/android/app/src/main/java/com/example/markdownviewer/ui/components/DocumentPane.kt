@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
@@ -49,8 +50,11 @@ import com.example.markdownviewer.model.DocumentNode
 import com.example.markdownviewer.model.GestureTrigger
 import com.example.markdownviewer.data.ViewerSettings
 import com.example.markdownviewer.data.RandomAccessDocument
+import com.example.markdownviewer.data.SmbDocumentUri
 import com.example.markdownviewer.web.DocumentWebView
 import com.example.markdownviewer.web.HeadingRequest
+import com.example.markdownviewer.web.ReaderBridgeActions
+import com.example.markdownviewer.data.ReaderOptions
 import com.example.markdownviewer.web.HtmlDocumentWebView
 
 @Composable
@@ -84,14 +88,22 @@ fun DocumentPane(
   onOpenExternal: (String) -> Unit,
   onOpenDocumentExternal: (DocumentNode) -> Unit,
   modifier: Modifier = Modifier,
+  onDownloadDocument: (DocumentNode) -> Unit = {},
+  fragment: String? = null,
+  navigationId: Long = 0,
+  readerOptions: ReaderOptions = ReaderOptions(),
+  readerActions: ReaderBridgeActions = ReaderBridgeActions(),
+  findQuery: String = "",
 ) {
   val incomingSnapshot =
-    remember(document, markdown, documentErrorMessage, initialViewState) {
+    remember(document, markdown, documentErrorMessage, initialViewState, fragment, navigationId) {
       DocumentRenderSnapshot(
         document = document,
         markdown = markdown,
         errorMessage = documentErrorMessage,
         initialViewState = initialViewState,
+        fragment = fragment,
+        navigationId = navigationId,
       )
     }
   var lastSettledSnapshot by remember { mutableStateOf<DocumentRenderSnapshot?>(null) }
@@ -150,6 +162,11 @@ fun DocumentPane(
             )
           }
         }
+        if (!keepsPreviousDocument && SmbDocumentUri.isSmb(displayedDocument.uri)) {
+          IconButton(onClick = { onDownloadDocument(displayedDocument) }) {
+            Icon(Icons.Outlined.Download, stringResource(R.string.offline_download))
+          }
+        }
       }
       HorizontalDivider()
     }
@@ -203,6 +220,11 @@ fun DocumentPane(
             contentWidth = contentWidth,
             headingRequest = if (keepsPreviousDocument) null else headingRequest,
             initialViewState = displayedSnapshot.initialViewState,
+            fragment = displayedSnapshot.fragment,
+            navigationId = displayedSnapshot.navigationId,
+            readerOptions = readerOptions,
+            readerActions = readerActions,
+            findQuery = findQuery,
             settings = settings,
             focusMode = focusMode,
             viewerControlsVisible = viewerControlsVisible,
@@ -231,6 +253,8 @@ private data class DocumentRenderSnapshot(
   val markdown: String,
   val errorMessage: String?,
   val initialViewState: String?,
+  val fragment: String?,
+  val navigationId: Long,
 )
 
 @Composable

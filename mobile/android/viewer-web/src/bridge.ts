@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { ViewerLanguage } from './i18n';
+import type { Heading } from './markdown';
+import { defaultReaderOptions, type ReaderOptions } from './reader';
+import { RemoteScroller } from './remoteScroll';
 
 export type ViewerKind = 'empty' | 'markdown' | 'image' | 'pdf' | 'word' | 'presentation';
 
@@ -8,7 +11,9 @@ export type ViewerGestureTrigger =
   | 'three-finger-tap'
   | 'edge-left-in'
   | 'edge-right-in'
-  | 'edge-top-in';
+  | 'edge-top-in'
+  | 'double-tap-left-top' | 'double-tap-left-middle' | 'double-tap-left-bottom'
+  | 'double-tap-right-top' | 'double-tap-right-middle' | 'double-tap-right-bottom';
 
 export interface ViewerGestureSettings {
   threeFingerTap: boolean;
@@ -17,6 +22,11 @@ export interface ViewerGestureSettings {
   edgeLeft: boolean;
   edgeRight: boolean;
   edgeTop: boolean;
+  zoneTaps?: ViewerGestureTrigger[];
+  doubleTapTimeout?: number;
+  tapRadius?: number;
+  touchSlop?: number;
+  touchExploration?: boolean;
 }
 
 export type ViewerViewState =
@@ -40,6 +50,11 @@ export interface ViewerPayload {
   viewerControlsVisible: boolean;
   gestures: ViewerGestureSettings;
   viewState: ViewerViewState | null;
+  fragment?: string | null;
+  navigationId?: number;
+  reader?: ReaderOptions;
+  bookmarks?: { fragment: string; title: string }[];
+  findQuery?: string;
 }
 
 interface AndroidBridge {
@@ -49,6 +64,13 @@ interface AndroidBridge {
   openExternal(url: string): void;
   saveViewState(activePath: string, serializedState: string): void;
   requestTrigger(trigger: ViewerGestureTrigger): void;
+  reportOutline?(activePath: string, serialized: string): void;
+  reportHeading?(activePath: string, id: string): void;
+  updateReaderOptions?(serialized: string): void;
+  copyText?(text: string): boolean;
+  toggleDocumentBookmark?(activePath: string, fragment: string, title: string): void;
+  printDocument?(): void;
+  exportHtml?(activePath: string, html: string): void;
 }
 
 declare global {
@@ -56,7 +78,8 @@ declare global {
     AndroidBridge?: AndroidBridge;
     MarkdownViewer: {
       setDocument(payload: ViewerPayload): void;
-      scrollToHeading(index: number): void;
+      scrollToHeading(id: string): void;
+      scrollDocument(direction: number, expectedPath: string, navigationId: number): boolean;
     };
   }
 }
@@ -82,9 +105,12 @@ const emptyPayload: ViewerPayload = {
     edgeTop: false,
   },
   viewState: null,
+  reader: defaultReaderOptions,
+  bookmarks: [],
 };
 
 let currentPayload = emptyPayload;
+const remoteScroller = new RemoteScroller();
 const listeners = new Set<(payload: ViewerPayload) => void>();
 
 interface ViewTransitionHandle {
@@ -109,14 +135,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   window.MarkdownViewer = {
     setDocument(payload) {
+      remoteScroller.cancel();
       syncViewportHeight();
+      document.querySelector('.markdown-scroll')?.dispatchEvent(new Event('reader-save'));
       const nextPayload = { ...emptyPayload, ...payload };
       let committed = false;
       const commit = () => {
         if (committed) return;
         committed = true;
         currentPayload = nextPayload;
-        document.documentElement.dataset.theme = currentPayload.dark ? 'dark' : 'light';
+        const selectedTheme = currentPayload.reader?.theme;
+        document.documentElement.dataset.theme = selectedTheme && selectedTheme !== 'system' ? selectedTheme : currentPayload.dark ? 'dark' : 'light';
         listeners.forEach((listener) => listener(currentPayload));
       };
       const transitionDocument = document as unknown as ViewTransitionDocument;
@@ -142,11 +171,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         commit();
       }
     },
-    scrollToHeading(index) {
-      const headings = document.querySelectorAll(
-        '.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4, .markdown-body h5, .markdown-body h6',
-      );
-      headings.item(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToHeading(id) {
+      remoteScroller.cancel();
+      const pane = document.querySelector<HTMLElement>('.markdown-scroll');
+      if (!pane) return;
+      pane.dispatchEvent(new CustomEvent('reader-fragment', { detail: id }));
+    },
+    scrollDocument(direction, expectedPath, navigationId) {
+      const root = document.querySelector<HTMLElement>('.viewer-root');
+      if (!root || currentPayload.activePath !== expectedPath || root.dataset.activePath !== expectedPath ||
+        Number(root.dataset.navigationId) !== navigationId) return false;
+      return remoteScroller.scroll(root, currentPayload.kind, direction);
     },
   };
 }
@@ -183,5 +218,26 @@ export function saveViewState(activePath: string, viewState: ViewerViewState): v
 }
 
 export function requestTrigger(trigger: ViewerGestureTrigger): void {
-  if (typeof window !== 'undefined') window.AndroidBridge?.requestTrigger(trigger);
+  if (typeof window !== 'undefined') {
+    document.querySelector('.markdown-scroll')?.dispatchEvent(new Event('reader-save'));
+    window.AndroidBridge?.requestTrigger(trigger);
+  }
+}
+
+export function reportOutline(activePath: string, headings: Heading[]) {
+  window.AndroidBridge?.reportOutline?.(activePath, JSON.stringify(headings));
+}
+
+export function reportHeading(activePath: string, id: string) {
+  window.AndroidBridge?.reportHeading?.(activePath, id);
+}
+
+export function updateReaderOptions(options: ReaderOptions) {
+  window.AndroidBridge?.updateReaderOptions?.(JSON.stringify(options));
+}
+
+export async function copyText(value: string) {
+  if (window.AndroidBridge?.copyText) {
+    if (!window.AndroidBridge.copyText(value)) throw new Error('Clipboard unavailable');
+  } else await navigator.clipboard.writeText(value);
 }

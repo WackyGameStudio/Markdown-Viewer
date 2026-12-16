@@ -3,6 +3,7 @@ package com.example.markdownviewer.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,6 +47,8 @@ import com.example.markdownviewer.data.ViewerSettingKey
 import com.example.markdownviewer.data.ViewerSettings
 import com.example.markdownviewer.model.GestureTrigger
 import com.example.markdownviewer.model.ViewerAction
+import com.example.markdownviewer.model.ScreenAwakeMode
+import com.example.markdownviewer.ui.ReaderDialogWindowEffect
 
 private data class SettingRow(
   val key: ViewerSettingKey,
@@ -69,6 +72,7 @@ fun ViewerSettingsDialog(
   onGestureBindingChanged: (ViewerAction, GestureTrigger) -> Unit,
   onResetGestureBindings: () -> Unit,
   onDismiss: () -> Unit,
+  onScreenAwakeModeChanged: (ScreenAwakeMode) -> Unit = {},
 ) {
   var pendingBinding by remember { mutableStateOf<PendingBinding?>(null) }
   val gestureBehaviorRows =
@@ -166,6 +170,7 @@ fun ViewerSettingsDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
+    ReaderDialogWindowEffect()
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
       Surface(
         modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.92f).widthIn(max = 680.dp),
@@ -199,9 +204,21 @@ fun ViewerSettingsDialog(
               )
             }
             item {
+              ScreenAwakeSettingRow(settings.screenAwakeMode, onScreenAwakeModeChanged)
+            }
+            item {
+              SettingSwitchRow(
+                title = stringResource(R.string.settings_pen_remote),
+                description = stringResource(R.string.settings_pen_remote_description),
+                checked = settings.penRemoteScrolling,
+                onCheckedChange = { onSettingChanged(ViewerSettingKey.PenRemoteScrolling, it) },
+              )
+            }
+            item {
               SettingsNotice(stringResource(R.string.settings_gesture_notice))
             }
             item { SettingsSectionTitle(stringResource(R.string.settings_gesture_bindings_section)) }
+            item { SettingsNotice(stringResource(R.string.settings_zone_tap_description)) }
             items(ViewerAction.entries, key = { "binding-${it.name}" }) { action ->
               GestureBindingRow(
                 action = action,
@@ -301,23 +318,34 @@ private fun GestureBindingRow(
   selected: GestureTrigger,
   onSelected: (GestureTrigger) -> Unit,
 ) {
-  var expanded by remember(action) { mutableStateOf(false) }
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      Text(viewerActionDisplayName(action), style = MaterialTheme.typography.bodyLarge)
-      Text(
-        viewerActionDescription(action),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-      )
+  BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
+    val title: @Composable (Modifier) -> Unit = { modifier ->
+      Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(viewerActionDisplayName(action), style = MaterialTheme.typography.bodyLarge)
+        Text(viewerActionDescription(action), color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall)
+      }
     }
+    if (maxWidth < 440.dp) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        title(Modifier.fillMaxWidth())
+        Box(Modifier.align(Alignment.End)) { GestureBindingSelector(action, selected, onSelected) }
+      }
+    } else {
+      Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        title(Modifier.weight(1f))
+        GestureBindingSelector(action, selected, onSelected)
+      }
+    }
+  }
+}
+
+@Composable
+private fun GestureBindingSelector(action: ViewerAction, selected: GestureTrigger, onSelected: (GestureTrigger) -> Unit) {
+  var expanded by remember(action) { mutableStateOf(false) }
     Box {
-      TextButton(onClick = { expanded = true }) {
-        Text(gestureTriggerDisplayName(selected))
+      TextButton(onClick = { expanded = true }, modifier = Modifier.widthIn(max = 192.dp).testTag("gesture-binding-${action.name}")) {
+        Text(gestureTriggerDisplayName(selected), modifier = Modifier.weight(1f, fill = false))
         Icon(
           Icons.Outlined.ArrowDropDown,
           contentDescription = stringResource(R.string.settings_gesture_select),
@@ -326,6 +354,7 @@ private fun GestureBindingRow(
       DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         GestureTrigger.entries.forEach { trigger ->
           DropdownMenuItem(
+            modifier = Modifier.testTag("gesture-option-${trigger.name}"),
             text = { Text(gestureTriggerDisplayName(trigger)) },
             onClick = {
               expanded = false
@@ -335,7 +364,40 @@ private fun GestureBindingRow(
         }
       }
     }
+}
+
+@Composable
+private fun ScreenAwakeSettingRow(mode: ScreenAwakeMode, onSelected: (ScreenAwakeMode) -> Unit) {
+  var expanded by remember { mutableStateOf(false) }
+  Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.settings_screen_awake), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+      Box {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("screen-awake-setting")) {
+          Text(screenAwakeLabel(mode))
+          Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+          ScreenAwakeMode.entries.forEach { option ->
+            DropdownMenuItem(
+              modifier = Modifier.testTag("screen-awake-${option.storageValue}"),
+              text = { Text(screenAwakeLabel(option)) },
+              onClick = { expanded = false; onSelected(option) },
+            )
+          }
+        }
+      }
+    }
+    Text(stringResource(R.string.settings_screen_awake_description),
+      color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
   }
+}
+
+@Composable
+private fun screenAwakeLabel(mode: ScreenAwakeMode): String = when (mode) {
+  ScreenAwakeMode.System -> stringResource(R.string.settings_screen_awake_system)
+  ScreenAwakeMode.Always -> stringResource(R.string.settings_screen_awake_always)
+  else -> stringResource(R.string.settings_screen_awake_minutes, mode.minutes)
 }
 
 @Composable
@@ -459,6 +521,8 @@ private fun viewerActionDisplayName(action: ViewerAction): String =
     ViewerAction.ToggleDetails -> stringResource(R.string.action_toggle_details)
     ViewerAction.ToggleControls -> stringResource(R.string.action_toggle_controls)
     ViewerAction.OpenExternalApp -> stringResource(R.string.action_open_external)
+    ViewerAction.GoBack -> stringResource(R.string.action_go_back)
+    ViewerAction.GoForward -> stringResource(R.string.action_go_forward)
   }
 
 @Composable
@@ -469,6 +533,8 @@ private fun viewerActionDescription(action: ViewerAction): String =
     ViewerAction.ToggleDetails -> stringResource(R.string.action_toggle_details_description)
     ViewerAction.ToggleControls -> stringResource(R.string.action_toggle_controls_description)
     ViewerAction.OpenExternalApp -> stringResource(R.string.action_open_external_description)
+    ViewerAction.GoBack -> stringResource(R.string.action_go_back_description)
+    ViewerAction.GoForward -> stringResource(R.string.action_go_forward_description)
   }
 
 @Composable
@@ -480,6 +546,12 @@ private fun gestureTriggerDisplayName(trigger: GestureTrigger): String =
     GestureTrigger.EdgeLeftIn -> stringResource(R.string.gesture_edge_left)
     GestureTrigger.EdgeRightIn -> stringResource(R.string.gesture_edge_right)
     GestureTrigger.EdgeTopIn -> stringResource(R.string.gesture_edge_top)
+    GestureTrigger.DoubleTapLeftTop -> stringResource(R.string.gesture_double_left_top)
+    GestureTrigger.DoubleTapLeftMiddle -> stringResource(R.string.gesture_double_left_middle)
+    GestureTrigger.DoubleTapLeftBottom -> stringResource(R.string.gesture_double_left_bottom)
+    GestureTrigger.DoubleTapRightTop -> stringResource(R.string.gesture_double_right_top)
+    GestureTrigger.DoubleTapRightMiddle -> stringResource(R.string.gesture_double_right_middle)
+    GestureTrigger.DoubleTapRightBottom -> stringResource(R.string.gesture_double_right_bottom)
   }
 
 @Composable

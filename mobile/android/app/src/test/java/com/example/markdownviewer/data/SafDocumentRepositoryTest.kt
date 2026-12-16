@@ -22,6 +22,27 @@ class SafDocumentRepositoryTest {
   fun rejectsExternalAndEscapingReferences() {
     assertNull(SafDocumentRepository.normalizeReference("guide/start.md", "https://example.com/a.png"))
     assertNull(SafDocumentRepository.normalizeReference("start.md", "../private.md"))
+    assertNull(SafDocumentRepository.normalizeReference("start.md", "%2e%2e/private.md"))
+    assertNull(SafDocumentRepository.normalizeReference("start.md", "file:///private.md"))
+    assertNull(SafDocumentRepository.normalizeReference("start.md", "%2F%2Fhost/share.md"))
+    assertNull(SafDocumentRepository.normalizeReference("start.md", "bad%00.md"))
+  }
+
+  @Test fun preservesLiteralNamesAndSameDocumentReferences() {
+    assertEquals("guide/start.md", SafDocumentRepository.normalizeReference("guide/start.md", "#part"))
+    assertEquals("guide/100%.png", SafDocumentRepository.normalizeReference("guide/start.md", "100%.png?raw=1#icon"))
+    assertEquals("guide/한글 note.md", SafDocumentRepository.normalizeReference("guide/start.md", "%ED%95%9C%EA%B8%80%20note%2Emd#part"))
+    assertEquals("guide/A+B.md", SafDocumentRepository.normalizeReference("guide/start.md", "A+B.md"))
+    assertEquals("folder%20literal/note.md", SafDocumentRepository.normalizeReference("folder%20literal/start.md", "note.md"))
+  }
+
+  @Test fun recognizesAddedDocumentTypes() {
+    assertEquals(DocumentKind.Markdown, SafDocumentRepository.documentKind("readme.MARKDOWN"))
+    assertEquals(DocumentKind.Markdown, SafDocumentRepository.documentKind("notes.mdown"))
+    assertEquals(DocumentKind.Image, SafDocumentRepository.documentKind("image.avif"))
+    assertEquals(DocumentKind.Image, SafDocumentRepository.documentKind("favicon.ico"))
+    assertEquals(DocumentKind.Html, SafDocumentRepository.documentKind("page.xhtml"))
+    assertEquals("image/avif", SafDocumentRepository.mimeTypeFromName("image.avif"))
   }
 
   @Test
